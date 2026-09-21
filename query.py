@@ -37,11 +37,11 @@ from run_agentic_retrieval import AgenticRetriever, set_seed
 from run_answerer import AnswerGenerator
 
 
-# Defaults mirror configs/agentic_retrieval.yaml, configs/reranker_mixedbread.yaml
+# Defaults mirror configs/agentic_retrieval.yaml, configs/reranker/reranker_mixedbread.yaml
 # and configs/answerer_gpt5_qwenagent_reranked_rag.yaml
 DEFAULTS = {
     # retrieval
-    "chroma_path": "chromadb_snowflakev2",
+    "chroma_path": "chromadbs/dermatology",
     "collection_name": "eadv_guidelines",
     "books_collection_name": "books",
     "embed_model": "Snowflake/snowflake-arctic-embed-l-v2.0",

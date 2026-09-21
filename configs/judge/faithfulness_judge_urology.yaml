@@ -1,0 +1,14 @@
+# Citation-support judge for the urology RAG run.
+# Sample: all eligible wrong answers + random correct fill to n=350 (seed 20260913),
+# built by scratchpad/mksample.py. Stratified, so reweight for pool marginals.
+
+input_csv: /tmp/claude-1003/-home-t252a-dermrag/d893a0e6-aa16-4c87-9e02-57ddc5a08307/scratchpad/judge_sample_urology.csv
+
+model: "openai/gpt-oss-120b"
+provider: "together"
+domain: "urology"
+
+output_csv: results/urology/faithfulness_llama4_urology_agenticrag.csv
+verbose: true
+
+only_sufficient: false

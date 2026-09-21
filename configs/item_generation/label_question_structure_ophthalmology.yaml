@@ -1,0 +1,9 @@
+input_json: "/home/t252a/data/derma/medqa_ophthalmology.json"
+output_csv: "results/ophthalmology/question_structure.csv"
+categories_csv: "results/ophthalmology/question_categories.csv"
+
+model: "claude-sonnet-4-6"
+provider: "anthropic"
+
+max_workers: 4
+verbose: true

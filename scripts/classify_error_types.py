@@ -21,10 +21,10 @@ load_dotenv()
 
 # --- config -----------------------------------------------------------------
 INPUT_CSVS = [
-    "results/gpt5/results_gpt5_pubmed_base.csv",
-    "results/gpt5/results_gpt5_pubmed_rag.csv",
+    "results/dermatology/gpt5/results_gpt5_pubmed_base.csv",
+    "results/dermatology/gpt5/results_gpt5_pubmed_rag.csv",
 ]
-MODEL = "claude-sonnet-4-6"   # matches configs/answer_judge.yaml
+MODEL = "claude-sonnet-4-6"   # matches configs/judge/answer_judge.yaml
 CHECKPOINT_EVERY = 20
 
 # Fixed taxonomy. Keys are the labels written to disk; values brief the classifier.

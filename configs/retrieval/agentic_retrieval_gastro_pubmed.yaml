@@ -1,0 +1,69 @@
+# Case-reports-ONLY agentic retrieval for the gastro paired reader-study items.
+# Arm (a) of a 3-way retrieval-collection ablation on the same 584-question
+# pool -- see also:
+#   (b) configs/retrieval/agentic_retrieval_gastro_pubmed_guidelines.yaml  (guidelines + textbook, no case reports)
+#   (c) configs/retrieval/agentic_retrieval_gastro_pubmed_all.yaml         (all three collections)
+# All three share every setting below except which of
+# case_reports_collection_name / guidelines_collection_name /
+# books_collection_name is set, so any accuracy difference between runs
+# traces to corpus content rather than agent/critique configuration.
+#
+#   python run_agentic_retrieval_pubmed.py \
+#       --config configs/retrieval/agentic_retrieval_gastro_pubmed.yaml
+#
+# Mirrors configs/retrieval/agentic_retrieval_dermatology_pubmed.yaml (the dermatology
+# case-reports-only arm) but points at the gastro corpus and question pool, so
+# the two specialties can be compared on the same script.
+
+# Input is the paired-item pool (paired_items_to_medqa.py output): 292 kept
+# vignettes x 2 questions each (diagnosis + investigation) = 584 items, each
+# tagged with pair_id/question_type in metadata. Unlike the derma pubmed
+# config, keep_question_types is left UNSET below -- both question types are
+# answered, since testing the investigation question (not just diagnosis) is
+# the reason the paired-item pipeline exists in the first place.
+input_json: "/home/t252a/data/derma/gastroenterology_pubmed.json"
+output_dir: "results/gastroenterology/retrieved_docs_pubmed/"
+verbose: true
+
+# ChromaDB — case reports only (built by ingest_case_reports.py, leakage-
+# excluded against paired_items.jsonl's source_pmid/source_pmcid; corpus is
+# Data/pubmed_cases/gastroenterology/intermediate/case_reports_2004_2024_filtered.jsonl, 2014-2024, so it cannot
+# overlap the 2025-2026 window the paired items are drawn from).
+chroma_path: "chromadbs/gastroenterology"
+case_reports_collection_name: "gastroenterology_case_reports"
+
+# Embedding -- same model as the gastro guidelines/books collections, so
+# retrieval quality differences trace to corpus content, not embedding space.
+embed_model: "Snowflake/snowflake-arctic-embed-l-v2.0"
+topk: 10
+
+# Agent -- matches the current gastro guidelines config (minimax-m3 via
+# Fireworks) rather than the derma pubmed config's Qwen3, so this run is
+# comparable to configs/retrieval/agentic_retrieval_gastroenterology.yaml rather
+# than to the derma arm.
+agent_model: "accounts/fireworks/models/minimax-m3"
+provider: "fireworks"  # together | openai | fireworks | local
+local_base_url: "http://localhost:8000/v1"
+max_iterations: 3
+enable_query_decomposition: true
+enable_self_critique: true
+confidence_threshold: 0.5
+
+# Set to true to re-run questions that had JSON parse failures in a previous run
+rerun_fallbacks: true
+
+# Matches gastro's guideline-corpus config so the two arms are directly
+# comparable -- "documents" is limited to exactly what the critic verified
+# sufficiency on (its top_n selection on the final call), not the full
+# cumulative retrieval pool. Without this, the reranker (and, downstream, the
+# answerer) reorders/truncates the full pool independently of what the critic
+# actually judged -- see urology's/gastroenterology's comment on this key. The
+# full retrieved pool is still kept as all_retrieved_documents for audit; only
+# what feeds the reranker/answerer is narrowed. Required
+# run_agentic_retrieval_pubmed.py support for these keys did not exist yet --
+# added alongside this config.
+critique_strategy: "top_n"
+critique_max_docs: 5
+critique_max_chars: 12000
+critique_per_doc_max_chars: 4000
+output_critique_docs_only: true

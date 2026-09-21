@@ -1,0 +1,95 @@
+# Domain config for scripts/categorize_questions.py, dedup_diseases.py, and
+# assign_subcategories.py.
+#
+# This file is a byte-faithful extraction of the prompt/vocab that used to be
+# hardcoded in categorize_questions.py's SYSTEM_PROMPT and
+# assign_subcategories.py's VALID_SUBCATS. It's the default domain (used when
+# a run config doesn't set `domain_config`), so the existing dermatology and
+# pubmed runs are unaffected by the refactor.
+#
+# NOTE ON CASING: `disease_categories[].name` are the raw snake_case values
+# the LLM returns and that categorize_questions.py validates against
+# (VALID_DISEASE_CATEGORY). `subcategories` keys are the Title-Cased-with-
+# spaces form dedup_diseases.py produces from those values before
+# assign_subcategories.py sees them (e.g. "genetic_rare" -> "Genetic Rare").
+
+domain: dermatology
+expert_label: "a dermatology expert"
+entity_noun: "skin disease"
+disease_examples: ["acne vulgaris", "pemphigus vulgaris", "xeroderma pigmentosum"]
+
+disease_categories:
+  - name: infectious
+    description: >
+      bacterial, viral, fungal, or parasitic skin infections (e.g. tinea,
+      impetigo, herpes zoster, scabies, candidiasis, onychomycosis,
+      leishmaniasis, etc.)
+  - name: inflammatory
+    description: >
+      immune-mediated and inflammatory dermatoses: eczema, psoriasis,
+      autoimmune blistering diseases, vasculitis, drug reactions, acne,
+      rosacea, lupus, dermatomyositis, urticaria, contact dermatitis, etc.
+  - name: neoplastic
+    description: >
+      benign and malignant skin tumours and lymphomas: melanoma, BCC, SCC,
+      mycosis fungoides, Kaposi sarcoma, actinic keratosis, nevi, DFSP, etc.
+  - name: genetic_rare
+    description: >
+      inherited genodermatoses and rare syndromes with cutaneous
+      manifestations: epidermolysis bullosa, ichthyosis, xeroderma
+      pigmentosum, neurofibromatosis, Darier disease, Ehlers-Danlos, etc.
+  - name: hair_nail
+    description: >
+      disorders primarily of hair or nail: alopecia areata, telogen
+      effluvium, androgenetic alopecia, nail dystrophies, trichorrhexis, etc.
+  - name: pigmentation
+    description: >
+      disorders of melanin pigmentation: vitiligo, melasma, acanthosis
+      nigricans, post-inflammatory hyper/hypopigmentation, albinism, etc.
+  - name: metabolic_systemic
+    description: >
+      cutaneous manifestations of systemic or metabolic disease: diabetic
+      dermopathy, pretibial myxedema, xanthomas, sarcoidosis, amyloidosis,
+      nutritional deficiency dermatoses (pellagra, scurvy), etc.
+  - name: other
+    description: "does not fit any of the above categories"
+
+prevalence_examples:
+  common_context: "seen routinely in general dermatology practice"
+  common: "acne, psoriasis, eczema, atopic dermatitis, melanoma, BCC, SCC, rosacea, seborrheic dermatitis, tinea, urticaria, contact dermatitis, warts, molluscum, onychomycosis, scabies"
+  moderate_context: "seen occasionally"
+  moderate: "pemphigus vulgaris, bullous pemphigoid, dermatomyositis, cutaneous lupus, pityriasis rosea, lichen planus, mycosis fungoides, Kaposi sarcoma, vitiligo, alopecia areata, hidradenitis suppurativa"
+  rare_context: "uncommon or orphan conditions"
+  rare: "genodermatoses (epidermolysis bullosa, ichthyosis, xeroderma pigmentosum, Darier disease), rare vasculitides, rare tumors (Merkel cell carcinoma, DFSP), rare drug reactions (TEN, SJS)"
+
+question_type_examples:
+  diagnosis: "identifying a condition from clinical findings, histopathology, or workup"
+  treatment: "selecting therapy, drug dosage, management algorithm, or monitoring"
+  mechanism: "pathophysiology, drug mechanism, immune response, or disease biology"
+  epidemiology: "incidence, prevalence, risk factors, demographics, genetics, associations"
+  prognosis: "outcomes, staging, survival, Breslow thickness, recurrence"
+
+visual_reasoning_text: >
+  true if (a) the question mentions an image, photograph, figure,
+  dermoscopy image, or histopathology slide being shown, OR (b) the question
+  describes specific lesion morphology (color, borders, surface texture,
+  distribution) that must be interpreted to answer correctly. False if the
+  question is answerable from factual recall alone.
+
+subcategories:
+  Infectious: ["Bacterial", "Viral", "Fungal", "Parasitic & Other"]
+  Inflammatory: ["Autoimmune", "Eczematous", "Neutrophilic", "Papulosquamous", "Vascular & Urticarial"]
+  Neoplastic: ["Malignant", "Premalignant", "Benign", "Vascular Tumours"]
+  Pigmentation: ["Hyperpigmentation", "Hypopigmentation", "Mixed / Vascular"]
+  Genetic Rare: ["Genodermatoses", "Metabolic-Genetic", "Syndromic"]
+  Hair Nail: ["Hair Loss", "Hair Excess", "Nail Disorders"]
+  Metabolic Systemic: ["Endocrine-Associated", "Nutritional", "Systemic Disease Manifestations"]
+  Other: ["Traumatic & Environmental", "Psychocutaneous", "Drug-Induced", "Unclassified"]
+
+# dedup_diseases.py MANUAL_PATCHES: dermatology-specific merges the LLM dedup
+# passes missed. Empty/omitted for other domains until a similar gap turns up.
+manual_dedup_patches:
+  "Genital Warts": "Condylomata Acuminata"
+  "Cutaneous Warts": "Verruca Vulgaris"
+  "Herpes Simplex": "Herpes Simplex Virus Infection"
+  "Herpes Labialis": "Herpes Simplex Labialis"

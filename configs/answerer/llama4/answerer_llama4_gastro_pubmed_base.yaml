@@ -1,0 +1,29 @@
+# Base (no-retrieval) arm for the post-cutoff gastroenterology case-report set.
+#
+# OPEN-ENDED, matching the pubmed/derm case-report arm: the model sees only the
+# vignette and answers free text; run_answer_judge.py grades it against the
+# correct option's text. Answer options are never shown at inference.
+#
+# Records come from build_base_records.py, so this arm needs no retrieval and is
+# not restricted to questions whose retrieval was judged sufficient - all 165
+# items are answered, keeping the base and RAG arms on an identical question set.
+#
+# Port 9500 serves Llama-4-Scout, the same model behind the gastroenterology
+# MedQA runs (base 90.9%). Port 8080 now serves Gemma, so it must NOT be used
+# here - the whole point is holding the model fixed while the test set changes.
+
+# --- Input ---
+rag_mode: false
+open_ended: false
+retrieved_docs_dir: results/gastroenterology/retrieved_docs_pubmed/
+
+# --- Model ---
+model: "bartowski/Meta-Llama-4"
+provider: "local"
+local_base_url: "http://localhost:9500/v1"
+max_tokens: 512
+
+# --- Output ---
+output_file: "results/gastroenterology/results_llama4_gastro_pubmed_base.csv"
+verbose: true
+sufficient_only: false

@@ -6,7 +6,7 @@ Usage (config file):
 
 Usage (CLI flags):
     python analyze_doc_relevance.py \
-        --retrieved_docs_dir results/retrieved_docs_medqa_snowflakel \
+        --retrieved_docs_dir results/dermatology/retrieved_docs_medqa_snowflakel \
         --input_csv results/results_gptoss120b_rag.csv \
         --output_csv results/doc_relevance_gptoss120b_rag.csv \
         [--model openai/gpt-oss-120b] \

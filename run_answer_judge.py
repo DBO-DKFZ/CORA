@@ -10,8 +10,8 @@ For each case the judge returns one of:
     Correct | Partially correct | Incorrect
 
 Usage:
-    python run_answer_judge.py --config configs/answer_judge.yaml
-    python run_answer_judge.py --input_csv results/results_llama4_case_reports_reranked_rag.csv \
+    python run_answer_judge.py --config configs/judge/answer_judge.yaml
+    python run_answer_judge.py --input_csv results/results/results_llama4_pubmed_rag.csv \
                                --model openai/gpt-oss-120b --provider together
 
 By default the verdict is written back into the input results CSV as new columns

@@ -2,9 +2,9 @@
 Compare faithfulness judge results across multiple models.
 
 Usage:
-    python analyze_faithfulness.py results/faithfulness_*.csv
-    python analyze_faithfulness.py results/faithfulness_llama4.csv results/faithfulness_gemma3.csv
-    python analyze_faithfulness.py results/faithfulness_*.csv --out faithfulness_comparison.csv
+    python analyze_faithfulness.py results/dermatology/faithfulness_*.csv
+    python analyze_faithfulness.py results/dermatology/faithfulness_llama4.csv results/dermatology/faithfulness_gemma3.csv
+    python analyze_faithfulness.py results/dermatology/faithfulness_*.csv --out faithfulness_comparison.csv
 """
 
 import argparse

@@ -1,8 +1,0 @@
-input_json: "data/derma/pubmed_vignettes_medqa.json"
-output_csv: "results/question_categories_pubmed.csv"
-
-model: "claude-sonnet-4-6"
-provider: "anthropic"
-
-verbose: true
-max_workers: 4

@@ -1,6 +1,6 @@
 """
 Error pattern analysis using LLM-derived skin tone + gender labels
-(results/skin_tone_classifications.csv) for 4 models × baseline + RAG.
+(results/dermatology/skin_tone_classifications.csv) for 4 models × baseline + RAG.
 """
 
 import warnings

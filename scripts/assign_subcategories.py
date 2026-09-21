@@ -15,9 +15,13 @@ import argparse
 import os
 import json
 import time
+from pathlib import Path
 import pandas as pd
+import yaml
 import anthropic
 from dotenv import load_dotenv
+
+import csv_merge_utils
 
 # ── Config ─────────────────────────────────────────────────────────────────────
 MODEL      = "claude-sonnet-4-6"
@@ -29,34 +33,30 @@ TEST_SAMPLE_SIZE = 100
 # Paths default to the medqa run; override with --input/--dedup/--output to apply
 # the same pipeline to another dataset (e.g. pubmed).
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--input",  default="./results/question_categories.csv",
+parser.add_argument("--input",  default="./results/dermatology/question_categories.csv",
                     help="raw question_categories.csv (output of categorize_questions.py)")
-parser.add_argument("--dedup",  default="./results/dedup_map.csv",
+parser.add_argument("--dedup",  default="./results/dermatology/dedup_map.csv",
                     help="dedup_map.csv (output of dedup_diseases.py)")
-parser.add_argument("--output", default="./results/question_categories_cleaned.csv",
+parser.add_argument("--output", default="./results/dermatology/question_categories_cleaned.csv",
                     help="cleaned CSV to write")
+parser.add_argument("--domain-config", default="configs/domains/dermatology.yaml",
+                    help="Domain YAML with expert_label + subcategories "
+                         "(default: dermatology, matching this script's original behavior)")
 args = parser.parse_args()
 INPUT_CSV  = args.input
 DEDUP_CSV  = args.dedup
 OUTPUT_CSV = args.output
+
+with open(args.domain_config, "r", encoding="utf-8") as f:
+    _domain = yaml.safe_load(f)
+EXPERT_LABEL = _domain.get("expert_label", "medical expert")
+VALID_SUBCATS = _domain.get("subcategories") or {}
 
 load_dotenv()
 api_key = os.environ.get("ANTHROPIC_API_KEY")
 if not api_key:
     raise EnvironmentError("ANTHROPIC_API_KEY not found. Add it to a .env file: ANTHROPIC_API_KEY=sk-ant-...")
 client = anthropic.Anthropic(api_key=api_key)
-
-# ── Valid subcategories per category ──────────────────────────────────────────
-VALID_SUBCATS = {
-    "Inflammatory":        ["Autoimmune", "Eczematous", "Neutrophilic", "Papulosquamous", "Vascular & Urticarial"],
-    "Infectious":          ["Bacterial", "Viral", "Fungal", "Parasitic & Other"],
-    "Neoplastic":          ["Malignant", "Premalignant", "Benign", "Vascular Tumours"],
-    "Pigmentation":        ["Hyperpigmentation", "Hypopigmentation", "Mixed / Vascular"],
-    "Genetic Rare":        ["Genodermatoses", "Metabolic-Genetic", "Syndromic"],
-    "Hair Nail":           ["Hair Loss", "Hair Excess", "Nail Disorders"],
-    "Metabolic Systemic":  ["Endocrine-Associated", "Nutritional", "Systemic Disease Manifestations"],
-    "Other":               ["Traumatic & Environmental", "Psychocutaneous", "Drug-Induced", "Unclassified"],
-}
 
 
 # ── 1. Load dedup map ──────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ def assign_subcategory_batch(category: str, diseases: list[str]) -> dict:
     valid = VALID_SUBCATS.get(category, ["Unclassified"])
     valid_str = "\n".join(f"  - {s}" for s in valid)
 
-    prompt = f"""You are a dermatology expert. Assign each disease to the most appropriate subcategory.
+    prompt = f"""You are {EXPERT_LABEL}. Assign each disease to the most appropriate subcategory.
 
 Primary category: {category}
 Valid subcategories (use ONLY these exact names, nothing else):
@@ -162,7 +162,15 @@ raw["disease_category"] = raw["canonical_disease"].map(canonical_to_category).fi
 keep = [c for c in raw.columns if c not in ["disease", "raw_llm_response"]]
 final = raw[keep]
 
-final.to_csv(OUTPUT_CSV, index=False)
+# Merge (not overwrite) into OUTPUT_CSV: preserves any columns already merged
+# in by other passes (e.g. flag_question_quality.py's language/is_valid/
+# difficulty columns) instead of clobbering them.
+new_columns = [c for c in keep if c != "question_id"]
+updates = {
+    str(row["question_id"]): {col: row[col] for col in new_columns}
+    for _, row in final.iterrows()
+}
+csv_merge_utils.merge_into_categories(Path(OUTPUT_CSV), updates, new_columns, verbose=True)
 
 print(f"\n── Done ──────────────────────────────────────────────────────────────────")
 print(f"Saved → {OUTPUT_CSV}")

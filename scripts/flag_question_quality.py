@@ -19,10 +19,21 @@ CATEGORIES_CSV once all questions are processed without errors.
 
 Resumable: question IDs already present in the sidecar are skipped.
 
+Input/output paths default to the dermatology run; override with --input/
+--output-dir to apply the same pipeline to another specialty's question pool
+(e.g. ophthalmology), same convention as scripts/dedup_diseases.py. If
+--output-dir's question_categories_cleaned.csv doesn't exist yet (no prior
+categorize_questions.py/dedup_diseases.py run for that specialty), it's
+created fresh from just question_id + this pass's columns instead of erroring.
+
 Usage:
     python scripts/flag_question_quality.py
+    python scripts/flag_question_quality.py --mode quality \\
+        --input data/ophthalmology/medqa_ophthalmology.json \\
+        --output-dir results/ophthalmology
 """
 
+import argparse
 import csv
 import json
 import os
@@ -38,20 +49,43 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from together import Together
 
+import csv_merge_utils
+
 load_dotenv()
 
-# ── Config ─────────────────────────────────────────────────────────────────────
-INPUT_JSON      = "/home/t252a/data/derma/medqa_derma_final.json"
-CATEGORIES_CSV  = "results/question_categories_cleaned.csv"
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("--input", default="/home/t252a/data/derma/medqa_derma_final.json",
+                    help="Question pool JSON (default: the dermatology run's final set)")
+parser.add_argument("--output-dir", default="results",
+                    help="Directory for the sidecar CSV and question_categories_cleaned.csv (default: results)")
+parser.add_argument("--mode", choices=["quality", "difficulty"], default="difficulty",
+                    help="'quality' flags language/garbled/invalid questions; "
+                         "'difficulty' rates easy/medium/hard (default: difficulty)")
+parser.add_argument("--specialty", default="dermatology",
+                    help="Medical specialty framing for the difficulty-rating prompt (default: dermatology)")
+parser.add_argument("--practitioner", default="dermatologist",
+                    help="Practitioner noun matching --specialty, e.g. 'ophthalmologist' for "
+                         "--specialty ophthalmology (default: dermatologist)")
+parser.add_argument("--model", default="gpt-5")
+parser.add_argument("--provider", default="openai", choices=["openai", "anthropic", "together", "local"])
+parser.add_argument("--max-workers", type=int, default=8)
+parser.add_argument("--quiet", action="store_true")
+args = parser.parse_args()
 
-MODEL           = "gpt-5"#"Qwen/Qwen3-235B-A22B-Instruct-2507-tput"
-PROVIDER        = "openai"   # openai | anthropic | together | local
-MAX_WORKERS     = 8
-VERBOSE         = True
+# ── Config ─────────────────────────────────────────────────────────────────────
+INPUT_JSON      = args.input
+OUTPUT_DIR      = Path(args.output_dir)
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+CATEGORIES_CSV  = str(OUTPUT_DIR / "question_categories_cleaned.csv")
+
+MODEL           = args.model
+PROVIDER        = args.provider
+MAX_WORKERS     = args.max_workers
+VERBOSE         = not args.quiet
 
 # "quality" → flag language / validity
-# "difficulty" → estimate difficulty for an average dermatologist
-MODE            = "difficulty"
+# "difficulty" → estimate difficulty for an average practitioner of --specialty
+MODE            = args.mode
 # ──────────────────────────────────────────────────────────────────────────────
 
 # ── Mode-specific settings ─────────────────────────────────────────────────────
@@ -79,32 +113,36 @@ When in doubt, set is_valid to true. Do NOT flag:
 - Unusual abbreviations, eponyms, or drug names you don't recognise
 - Combination options like "a and b", "both 1 and 2", "all of the above" """
 
-_DIFFICULTY_PROMPT = """You are an expert dermatologist assessing the difficulty of dermatology multiple-choice questions.
+_DIFFICULTY_PROMPT_TEMPLATE = """You are an expert {practitioner} assessing the difficulty of {specialty} multiple-choice questions.
 
-Rate each question from the perspective of a competent, board-certified general dermatologist (not a subspecialty expert).
+Rate each question from the perspective of a competent, board-certified general {practitioner} (not a subspecialty expert).
 
 Return a JSON object — no markdown, no commentary, ONLY the JSON:
 
-{
+{{
   "difficulty": "<easy|medium|hard>",
   "difficulty_rationale": "<one sentence explaining the rating>"
-}
+}}
 
 Guidelines:
-- easy:   Tests core knowledge any practicing dermatologist would recall without hesitation
+- easy:   Tests core knowledge any practicing {practitioner} would recall without hesitation
           (common conditions, first-line treatments, classic presentations, basic pathophysiology).
 - medium: Requires solid specialist training; involves less-common conditions, second-line or
           combination therapies, nuanced clinical distinctions, or recall of specific criteria/stages.
 - hard:   Demands subspecialty depth, rare disease knowledge, current evidence-based guidelines,
           complex pathophysiology, or multi-step reasoning where plausible distractors are difficult
-          to rule out even with strong general dermatology training.
+          to rule out even with strong general {specialty} training.
 
 Focus on the knowledge required to choose the correct answer, not on the length or wording of the question."""
+
+_DIFFICULTY_PROMPT = _DIFFICULTY_PROMPT_TEMPLATE.format(
+    specialty=args.specialty, practitioner=args.practitioner
+)
 
 _MODE_CONFIG = {
     "quality": {
         "system_prompt":  _QUALITY_PROMPT,
-        "sidecar_csv":    "results/question_quality.csv",
+        "sidecar_csv":    str(OUTPUT_DIR / "question_quality.csv"),
         "fieldnames":     ["question_id", "language", "is_valid", "quality_notes", "raw_llm_response"],
         "new_columns":    ["language", "is_valid", "quality_notes"],
         "include_answer": False,
@@ -120,7 +158,7 @@ _MODE_CONFIG = {
     },
     "difficulty": {
         "system_prompt":  _DIFFICULTY_PROMPT,
-        "sidecar_csv":    "results/question_difficulty.csv",
+        "sidecar_csv":    str(OUTPUT_DIR / "question_difficulty.csv"),
         "fieldnames":     ["question_id", "difficulty", "difficulty_rationale", "raw_llm_response"],
         "new_columns":    ["difficulty", "difficulty_rationale"],
         "include_answer": True,
@@ -270,7 +308,12 @@ def process_question(q: dict, client, model: str, provider: str, verbose: bool) 
 
 
 def merge_into_categories(categories_csv: Path, sidecar_csv: Path, new_columns: list[str], verbose: bool) -> None:
-    """Merge new_columns from sidecar_csv into categories_csv in-place."""
+    """Merge new_columns from sidecar_csv into categories_csv in-place.
+
+    If categories_csv doesn't exist yet (no prior categorize_questions.py/
+    dedup_diseases.py run for this specialty), it's created fresh with just
+    question_id + new_columns instead of erroring.
+    """
     if not sidecar_csv.exists():
         print("No sidecar found — nothing to merge.")
         return
@@ -280,32 +323,9 @@ def merge_into_categories(categories_csv: Path, sidecar_csv: Path, new_columns: 
         for row in csv.DictReader(f):
             sidecar[row["question_id"]] = {col: row.get(col, "") for col in new_columns}
 
-    with open(categories_csv, newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        existing_fields = reader.fieldnames or []
-        rows = list(reader)
-
-    added_fields = [f for f in new_columns if f not in existing_fields]
-    all_fields = existing_fields + added_fields
-
-    n_updated = 0
-    for row in rows:
-        qid = row["question_id"]
-        if qid in sidecar:
-            for col in new_columns:
-                row[col] = sidecar[qid].get(col, row.get(col, ""))
-            n_updated += 1
-        else:
-            for col in added_fields:
-                row.setdefault(col, "")
-
-    with open(categories_csv, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=all_fields)
-        writer.writeheader()
-        writer.writerows(rows)
+    rows = csv_merge_utils.merge_into_categories(categories_csv, sidecar, new_columns, verbose)
 
     if verbose:
-        print(f"  Merged {n_updated}/{len(rows)} rows into {categories_csv}")
         if "is_valid" in new_columns:
             n_invalid = sum(1 for r in rows if str(r.get("is_valid", "")).lower() == "false")
             n_nonenglish = sum(1 for r in rows if r.get("language", "") not in ("", "english"))

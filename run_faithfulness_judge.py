@@ -12,9 +12,9 @@ For each case with cited sources the judge evaluates:
     → Yes | No
 
 Usage:
-    python run_faithfulness_judge.py --config configs/faithfulness_judge.yaml
-    python run_faithfulness_judge.py --input_csv results/results_llama4_reranked_rag.csv \
-                                     --output_csv results/faithfulness_llama4_reranked_rag.csv \
+    python run_faithfulness_judge.py --config configs/judge/faithfulness_judge.yaml
+    python run_faithfulness_judge.py --input_csv results/dermatology/results_llama4_reranked_rag.csv \
+                                     --output_csv results/dermatology/faithfulness_llama4_reranked_rag.csv \
                                      --model openai/gpt-oss-120b --provider together
 
 Output CSV columns:
@@ -35,11 +35,11 @@ from together import Together
 from dotenv import load_dotenv
 
 
-SYSTEM_PROMPT = """\
+SYSTEM_PROMPT_TMPL = """\
 You are a medical evidence evaluator assessing the quality of citations in a RAG system.
 
 You will be given:
-- A multiple-choice dermatology question
+- A multiple-choice {{DOMAIN}} question
 - The answer chosen by an LLM
 - The sources the LLM cited to support its answer (document text included)
 
@@ -98,7 +98,7 @@ def build_prompt(row: pd.Series, cited_docs: list[dict]) -> str:
     )
 
 
-def call_llm(client, model: str, provider: str, prompt: str) -> str:
+def call_llm(client, model: str, provider: str, prompt: str, system_prompt: str) -> str:
     extra = {}
     if provider == "openai" and "gpt-5" in model:
         extra["reasoning_effort"] = "minimal"
@@ -109,7 +109,7 @@ def call_llm(client, model: str, provider: str, prompt: str) -> str:
         model=model,
         **extra,
         messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt},
             {"role": "user",   "content": prompt},
         ],
     )
@@ -173,6 +173,7 @@ def main():
                         help="Only judge cases where final_sufficient == True")
     parser.add_argument("--sufficient_source",
                         help="Dir of per-question JSONs or a CSV with final_sufficient column")
+    parser.add_argument("--domain",          help="Clinical domain named in the judge system prompt")
     parser.add_argument("--verbose",         action="store_true", default=None)
     args = parser.parse_args()
 
@@ -195,6 +196,8 @@ def main():
     only_sufficient   = bool(resolve("only_sufficient", False))
     sufficient_source = resolve("sufficient_source")
     verbose           = bool(resolve("verbose", False))
+    domain            = resolve("domain", "dermatology")
+    system_prompt     = SYSTEM_PROMPT_TMPL.replace("{{DOMAIN}}", domain)
 
     if not input_csv or not output_csv:
         parser.error("Provide --input_csv and --output_csv (or --config with those keys).")
@@ -256,6 +259,7 @@ def main():
         print(f"\n{'='*60}")
         print(f"INPUT:    {input_csv}  ({len(df)} rows with citations)")
         print(f"JUDGE:    {model}  [{provider}]")
+        print(f"DOMAIN:   {domain}")
         print(f"OUTPUT:   {output_csv}")
         print(f"{'='*60}\n")
 
@@ -285,7 +289,7 @@ def main():
         prompt = build_prompt(row, cited_docs)
 
         try:
-            raw = call_llm(client, model, provider, prompt)
+            raw = call_llm(client, model, provider, prompt, system_prompt)
         except Exception as e:
             print(f"\n  [ERROR] [{qid}] LLM call failed: {e}")
             continue

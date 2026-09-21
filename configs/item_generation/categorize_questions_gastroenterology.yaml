@@ -1,0 +1,9 @@
+input_json: "/home/t252a/data/derma/medqa_gastroenterology.json"
+output_csv: "results/gastroenterology/question_categories.csv"
+domain_config: "configs/domains/gastroenterology.yaml"
+
+model: "claude-haiku-4-5-20251001"
+provider: "anthropic"
+
+verbose: true
+max_workers: 8

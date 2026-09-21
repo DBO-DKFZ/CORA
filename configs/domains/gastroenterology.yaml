@@ -1,0 +1,99 @@
+# Domain config for the gastroenterology run. Everything here is a fresh
+# draft (no prior categorize_questions_gastroenterology.py to extract from) —
+# please review the category/subcategory taxonomy before it's used for real.
+
+domain: gastroenterology
+expert_label: "a gastroenterology expert"
+entity_noun: "gastrointestinal disease"
+disease_examples: ["gastroesophageal reflux disease", "Crohn's disease", "primary sclerosing cholangitis"]
+
+disease_categories:
+  - name: esophageal
+    description: >
+      esophageal motility and mucosal disease: GERD, esophagitis (reflux,
+      eosinophilic, infectious), achalasia, Barrett's esophagus, esophageal
+      strictures/webs/rings, esophageal varices, esophageal cancer, etc.
+  - name: gastroduodenal
+    description: >
+      stomach and duodenal disease: peptic ulcer disease, gastritis,
+      H. pylori infection, gastroparesis, functional dyspepsia, gastric
+      cancer, Zollinger-Ellison syndrome, etc.
+  - name: pancreaticobiliary
+    description: >
+      pancreas, gallbladder, and bile duct disease: acute/chronic
+      pancreatitis, pancreatic cancer, cholelithiasis, cholecystitis,
+      choledocholithiasis, cholangitis, primary sclerosing cholangitis, etc.
+  - name: hepatology
+    description: >
+      liver disease: viral hepatitis (A-E), alcohol-associated liver
+      disease, NAFLD/NASH, autoimmune hepatitis, primary biliary
+      cholangitis, cirrhosis and its complications, portal hypertension,
+      hepatocellular carcinoma, Wilson disease, hemochromatosis, acute
+      liver failure, etc.
+  - name: small_bowel_malabsorption
+    description: >
+      small bowel and malabsorptive disease: celiac disease, small
+      intestinal bacterial overgrowth, Whipple disease, short bowel
+      syndrome, small bowel obstruction, protein-losing enteropathy, etc.
+  - name: inflammatory_bowel_disease
+    description: >
+      Crohn's disease, ulcerative colitis, microscopic colitis (lymphocytic/
+      collagenous), and IBD-associated complications (fistula, stricture,
+      toxic megacolon).
+  - name: colorectal
+    description: >
+      colon and rectal disease outside IBD: colorectal cancer and
+      hereditary polyposis syndromes (FAP, Lynch syndrome), colonic polyps,
+      diverticulosis/diverticulitis, hemorrhoids, anal fissure, anorectal
+      abscess/fistula, etc.
+  - name: functional_motility
+    description: >
+      functional GI and motility disorders not classified above: irritable
+      bowel syndrome, chronic constipation, fecal incontinence, other
+      dysmotility syndromes.
+  - name: gi_bleeding_vascular
+    description: >
+      GI bleeding and vascular disease: upper/lower GI hemorrhage, variceal
+      bleeding, mesenteric ischemia, angiodysplasia, other vascular
+      malformations.
+  - name: other
+    description: "does not fit any of the above categories"
+
+prevalence_examples:
+  common_context: "seen routinely in general gastroenterology practice"
+  common: "GERD, peptic ulcer disease, irritable bowel syndrome, gallstones/cholelithiasis, viral hepatitis B/C, NAFLD, diverticulosis, hemorrhoids, colorectal polyps, H. pylori gastritis"
+  moderate_context: "seen occasionally"
+  moderate: "Crohn's disease, ulcerative colitis, cirrhosis, acute pancreatitis, celiac disease, Barrett's esophagus, achalasia, autoimmune hepatitis"
+  rare_context: "uncommon or orphan conditions"
+  rare: "Whipple disease, primary sclerosing cholangitis, Wilson disease, hereditary hemochromatosis, short bowel syndrome, Zollinger-Ellison syndrome, hereditary polyposis syndromes (FAP, Peutz-Jeghers)"
+
+question_type_examples:
+  diagnosis: "identifying a condition from clinical findings, endoscopy/imaging, or lab workup"
+  treatment: "selecting therapy, drug/dosage, endoscopic or surgical procedure, management algorithm, or monitoring"
+  mechanism: "pathophysiology, drug mechanism, or disease biology"
+  epidemiology: "incidence, prevalence, risk factors, demographics, genetics, associations"
+  prognosis: "outcomes, staging, survival, recurrence"
+
+visual_reasoning_text: >
+  true if (a) the question mentions an endoscopy image, biopsy/histopathology
+  slide, or imaging (CT/MRI/ultrasound) being shown, OR (b) the question
+  describes specific endoscopic or imaging findings (mucosal appearance,
+  lesion characteristics, ductal/vascular anatomy) that must be interpreted
+  visually to answer correctly. False if the question is answerable from
+  factual recall alone.
+
+# DRAFT — please review before use. Keys must match disease_categories names
+# above, Title-Cased-with-spaces (e.g. "gastroduodenal" -> "Gastroduodenal").
+subcategories:
+  Esophageal: ["Reflux & Motility (GERD/Achalasia)", "Esophagitis (Infectious/Eosinophilic)", "Barrett's & Esophageal Neoplasia", "Structural (Stricture/Diverticula)"]
+  Gastroduodenal: ["Peptic Ulcer Disease", "Gastritis (H. pylori & Other)", "Gastric Neoplasia", "Functional/Motility (Gastroparesis)"]
+  Pancreaticobiliary: ["Acute Pancreatitis", "Chronic Pancreatitis", "Pancreatic Neoplasia", "Biliary Stone Disease", "Cholangiopathy (PSC/Cholangitis)"]
+  Hepatology: ["Viral Hepatitis", "Metabolic/Fatty Liver Disease", "Autoimmune & Cholestatic Liver Disease", "Cirrhosis & Portal Hypertension", "Hepatic Neoplasia", "Inherited Liver Disease"]
+  Small Bowel Malabsorption: ["Celiac Disease", "Bacterial Overgrowth & Malabsorption", "Small Bowel Obstruction/Structural", "Rare Small Bowel Disease"]
+  Inflammatory Bowel Disease: ["Crohn's Disease", "Ulcerative Colitis", "Microscopic & Other Colitis"]
+  Colorectal: ["Colorectal Neoplasia", "Diverticular Disease", "Anorectal Disease", "Hereditary Polyposis Syndromes"]
+  Functional Motility: ["Irritable Bowel Syndrome", "Functional Dyspepsia", "Chronic Constipation", "Other Motility Disorders"]
+  Gi Bleeding Vascular: ["Upper GI Bleeding", "Lower GI Bleeding", "Mesenteric Ischemia", "Vascular Malformations"]
+  Other: ["Trauma", "Systemic Disease Manifestations", "Unclassified"]
+
+manual_dedup_patches: {}

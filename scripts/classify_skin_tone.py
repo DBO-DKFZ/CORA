@@ -31,7 +31,7 @@ load_dotenv()
 
 # ── config ────────────────────────────────────────────────────────────────────
 INPUT_CSV   = Path("results/results_gpt5_rag.csv")   # any RAG file — same questions
-OUTPUT_CSV  = Path("results/skin_tone_classifications.csv")
+OUTPUT_CSV  = Path("results/dermatology/skin_tone_classifications.csv")
 MODEL       = "Qwen/Qwen3-235B-A22B-Instruct-2507-tput"
 MAX_RETRIES = 4
 RETRY_DELAY = 5   # seconds; doubles on each retry

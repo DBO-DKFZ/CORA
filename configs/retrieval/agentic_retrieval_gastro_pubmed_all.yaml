@@ -1,0 +1,53 @@
+# ALL THREE collections (case reports + guidelines + textbook) -- arm (c) of
+# the 3-way retrieval-collection ablation on the gastro paired reader-study
+# items. See also:
+#   (a) configs/retrieval/agentic_retrieval_gastro_pubmed.yaml              (case reports only)
+#   (b) configs/retrieval/agentic_retrieval_gastro_pubmed_guidelines.yaml   (guidelines + textbook only)
+# Every setting below matches (a) and (b) except which collections are active,
+# so any accuracy difference traces to corpus content, not configuration.
+#
+#   python run_agentic_retrieval_pubmed.py \
+#       --config configs/retrieval/agentic_retrieval_gastro_pubmed_all.yaml
+
+# Same 584-item pool as the other two arms (paired_items_to_medqa.py output,
+# both diagnosis and investigation questions).
+input_json: "/home/t252a/data/derma/gastroenterology_pubmed.json"
+output_dir: "results/gastroenterology/retrieved_docs_pubmed_all/"
+verbose: true
+
+# All three collections are queried on every query -- no planner-based routing
+# between them (run_agentic_retrieval_pubmed.py has none), so this run
+# measures "does having every corpus available help" rather than "does the
+# agent choose to use the case-report corpus when it's offered".
+chroma_path: "chromadbs/gastroenterology"
+case_reports_collection_name: "gastroenterology_case_reports"
+guidelines_collection_name: "gastroenterology_guidelines"
+books_collection_name: "gastroenterology_book"
+
+# Embedding -- same model across all three collections, so retrieval quality
+# differences trace to corpus content, not embedding space.
+embed_model: "Snowflake/snowflake-arctic-embed-l-v2.0"
+topk: 10
+
+# Agent -- matches arms (a)/(b) and the current gastro guidelines config.
+agent_model: "accounts/fireworks/models/minimax-m3"
+provider: "fireworks"  # together | openai | fireworks | local
+local_base_url: "http://localhost:8000/v1"
+max_iterations: 3
+enable_query_decomposition: true
+enable_self_critique: true
+confidence_threshold: 0.5
+
+# Set to true to re-run questions that had JSON parse failures in a previous run
+rerun_fallbacks: true
+
+# See arm (a)'s comment on this key for the full rationale -- kept identical
+# across all three arms. Matters more here than in (a)/(b): with three
+# collections searched per query, the cumulative retrieval pool grows fastest
+# in this arm, so bounding what the critic (and, downstream, the answerer)
+# sees keeps the comparison from being confounded by sheer document count.
+critique_strategy: "top_n"
+critique_max_docs: 5
+critique_max_chars: 12000
+critique_per_doc_max_chars: 4000
+output_critique_docs_only: true

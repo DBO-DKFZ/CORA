@@ -5,7 +5,7 @@ Usage:
     python analyze_context_sufficiency.py \
         --scores results/relevance_scores.csv \
         --models results/results_gpt4o_rag.csv results/results_gpt5mini_rag.csv \
-        [--categories results/question_categories.csv]
+        [--categories results/dermatology/question_categories.csv]
 
 The scores CSV must have columns: question_id, context_sufficient
 Each model CSV must have columns:  question_id, correct_choice, llm_response

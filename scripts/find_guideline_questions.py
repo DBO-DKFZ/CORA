@@ -16,9 +16,9 @@ import pandas as pd
 # Paths
 # ---------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INPUT = REPO_ROOT / "results" / "results_mistrallarge2_qwenagent_reranked_rag.csv"
-DEFAULT_OUTPUT = REPO_ROOT / "results" / "guideline_sourced_questions.csv"
-DEFAULT_CHROMA = REPO_ROOT / "chromadb_snowflakev2"
+DEFAULT_INPUT = REPO_ROOT / "results" / "dermatology" / "results_mistrallarge2_qwenagent_reranked_rag.csv"
+DEFAULT_OUTPUT = REPO_ROOT / "results" / "dermatology" / "guideline_sourced_questions.csv"
+DEFAULT_CHROMA = REPO_ROOT / "chromadbs/dermatology"
 GUIDELINES_COLLECTION = "eadv_guidelines"
 BOOKS_COLLECTION = "books"
 

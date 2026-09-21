@@ -60,8 +60,8 @@ VALID_STRUCTURES = {"one_liner", "short_stem", "vignette"}
 
 DEFAULTS = {
     "input_json":      "/home/t252a/data/derma/medqa_derma_final.json",
-    "output_csv":      "results/question_structure.csv",
-    "categories_csv":  "results/question_categories_cleaned.csv",
+    "output_csv":      "results/dermatology/question_structure.csv",
+    "categories_csv":  "results/dermatology/question_categories_cleaned.csv",
     "model":           "gpt-5",
     "provider":        "openai",
     "max_workers":     8,
@@ -133,7 +133,7 @@ def call_llm(client, model: str, provider: str, question_text: str) -> str:
     if provider.lower() == "anthropic":
         response = client.messages.create(
             model=model,
-            max_tokens=256,
+            max_tokens=4096,
             temperature=0,
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": question_text}],

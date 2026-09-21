@@ -1,0 +1,15 @@
+# Baseline (no-retrieval) arm. Reads questions from the full retrieval output
+# (not reranked — base doesn't use documents, so no reranking is needed) and
+# answers from model knowledge alone. Output feeds results_llama4_gastroenterology_base.csv,
+# which the RAG arm's answerer config reuses as its control (base answers are
+# corpus-independent).
+rag_mode: false
+retrieved_docs_dir: results/gastroenterology/retrieved_docs/
+
+model: "bartowski/Meta-Llama-4"
+provider: "local"
+local_base_url: "http://localhost:9500/v1"
+
+output_file: "results/gastroenterology/results_llama4_gastroenterology_base.csv"
+verbose: true
+sufficient_only: false

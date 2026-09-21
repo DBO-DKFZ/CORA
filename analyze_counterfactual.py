@@ -20,7 +20,7 @@ Usage:
     poetry run python analyze_counterfactual.py \
         --config configs/answerer_llama4_qwenagent_reranked_rag.yaml \
         --sample 200 --seed 0 \
-        --out results/counterfactual_llama4_qwenagent.csv
+        --out results/dermatology/counterfactual_llama4_qwenagent.csv
 """
 
 import argparse

@@ -1,0 +1,29 @@
+# RAG arm for the post-cutoff gastroenterology case-report set.
+#
+# Pairs with answerer_llama4_gastro_casereports_base.yaml: identical model, port,
+# and open-ended mode, so the only difference between the two arms is whether
+# retrieved context is supplied.
+#
+# Reads the RERANKED retrievals. The rerank step used sufficient_only: false
+# (see configs/reranker_gastro_casereports.yaml), so all 165 items survive and
+# this arm answers exactly the same questions as the base arm - a paired
+# 165-vs-165 comparison rather than the sufficiency-filtered subset the MedQA
+# gastro runs used.
+#
+# Port 9500 = Llama-4-Scout, same as the base arm and the MedQA gastro runs.
+# Do NOT point this at 8080, which now serves Gemma.
+
+# --- Input ---
+rag_mode: true
+open_ended: false
+retrieved_docs_dir: results/gastroenterology/retrieved_docs_pubmed_all_reranked/
+
+# --- Model ---
+model: "bartowski/Meta-Llama-4"
+provider: "local"
+local_base_url: "http://localhost:9500/v1"
+max_tokens: 512
+
+# --- Output ---
+output_file: "results/gastroenterology/results_llama4_gastro_pubmed_all_rag.csv"
+verbose: true

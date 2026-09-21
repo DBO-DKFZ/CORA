@@ -8,32 +8,32 @@ otherwise RAG retrieves the source article, which states the gold answer verbati
 (trivial leakage, inflated results).
 
 This matches the *live* retrieval corpus, not the stale build_index.py:
-  - chroma path   : chromadb_snowflakev2   (NOT ./chromadb)
+  - chroma path   : chromadbs/dermatology   (NOT ./chromadb)
   - embed model   : Snowflake/snowflake-arctic-embed-l-v2.0
   - new collection: case_reports           (queried alongside eadv_guidelines/books)
 
 Modes:
   --dry-run (default): report leakage exclusion + chunk counts, and write the
-                       chunk texts to results/case_report_chunks.jsonl so
+                       chunk texts to results/dermatology/case_report_chunks.jsonl so
                        analyze_corpus_coverage.py can measure the coverage lift
                        WITHOUT a GPU embedding pass.
   --embed            : embed the leakage-free chunks and add them to the
-                       `case_reports` collection in chromadb_snowflakev2.
+                       `case_reports` collection in chromadbs/dermatology.
 
 Usage:
-  python ingest_case_reports.py --input pubmed/pmc_oa_case_reports.jsonl --dry-run
-  python ingest_case_reports.py --input pubmed/pmc_oa_case_reports_fresh.jsonl --embed
+  python ingest_case_reports.py --input pubmed_derma/pmc_oa_case_reports.jsonl --dry-run
+  python ingest_case_reports.py --input pubmed_derma/pmc_oa_case_reports_fresh.jsonl --embed
 """
 
 import os
 import json
 import argparse
 
-CHROMA_PATH = "chromadb_snowflakev2"
+CHROMA_PATH = "chromadbs/dermatology"
 COLLECTION = "case_reports"
 EMBED_MODEL = "Snowflake/snowflake-arctic-embed-l-v2.0"
-VIGNETTES = "pubmed/vignettes.jsonl"
-CHUNKS_OUT = "results/case_report_chunks.jsonl"
+VIGNETTES = "pubmed_derma/vignettes.jsonl"
+CHUNKS_OUT = "results/dermatology/case_report_chunks.jsonl"
 
 
 def norm_id(x) -> str:
@@ -100,7 +100,7 @@ def chunk(documents: list):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--input", default="pubmed/pmc_oa_case_reports.jsonl")
+    ap.add_argument("--input", default="pubmed_derma/pmc_oa_case_reports.jsonl")
     ap.add_argument("--vignettes", default=VIGNETTES)
     ap.add_argument("--chroma", default=CHROMA_PATH)
     ap.add_argument("--collection", default=COLLECTION)
@@ -120,10 +120,10 @@ def main():
     if not reports:
         print("\nNothing to ingest. The input file appears to BE the vignette source set.")
         print("Fetch an INDEPENDENT set first, e.g.:")
-        print("  python pubmed/fetch_pmc_oa_case_reports.py --exclude-pmids pubmed/vignettes.jsonl \\")
+        print("  python pubmed_derma/fetch_pmc_oa_case_reports.py --exclude-pmids pubmed_derma/vignettes.jsonl \\")
         print("      --query '\"Skin Diseases\"[majr] AND \"Case Reports\"[pt] AND hasabstract "
               "AND \"2020\"[dp]:\"2024\"[dp] AND \"Humans\"[mesh] AND \"pubmed pmc open access\"[sb]' \\")
-        print("      --max-results 3000 --output pubmed/pmc_oa_case_reports_fresh.jsonl")
+        print("      --max-results 3000 --output pubmed_derma/pmc_oa_case_reports_fresh.jsonl")
         return
 
     docs = to_documents(reports)

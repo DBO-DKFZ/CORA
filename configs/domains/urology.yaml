@@ -1,0 +1,96 @@
+# Domain config for the urology run. Everything here is a fresh draft (no
+# prior categorize_questions_urology.py to extract from) — please review the
+# category/subcategory taxonomy before it's used for real.
+
+domain: urology
+expert_label: "a urology expert"
+entity_noun: "urologic disease"
+disease_examples: ["benign prostatic hyperplasia", "renal cell carcinoma", "posterior urethral valves"]
+
+disease_categories:
+  - name: urologic_oncology
+    description: >
+      genitourinary malignancy: renal cell carcinoma, urothelial (bladder
+      and upper tract) carcinoma, prostate cancer, testicular cancer,
+      penile cancer, adrenal tumors, etc.
+  - name: bph_luts
+    description: >
+      benign prostatic hyperplasia and lower urinary tract symptoms
+      (obstructive/irritative voiding symptoms), including their medical
+      and surgical management.
+  - name: urolithiasis
+    description: >
+      kidney and ureteral stone disease: nephrolithiasis, ureterolithiasis,
+      renal colic, metabolic stone evaluation, and stone management
+      (medical, ESWL, ureteroscopy, PCNL).
+  - name: urologic_infection
+    description: >
+      urinary tract and genital infections: cystitis, pyelonephritis,
+      urosepsis, prostatitis, epididymitis, orchitis, Fournier gangrene,
+      etc.
+  - name: male_reproductive
+    description: >
+      male reproductive and sexual health: erectile dysfunction, male
+      infertility, varicocele, hypogonadism, Peyronie disease, priapism,
+      etc.
+  - name: female_pelvic_floor
+    description: >
+      female urology and pelvic floor disease: urinary incontinence
+      (stress/urge), overactive bladder, pelvic organ prolapse, neurogenic
+      bladder, interstitial cystitis/bladder pain syndrome.
+  - name: pediatric_congenital
+    description: >
+      pediatric and congenital genitourinary disease: vesicoureteral
+      reflux, hypospadias, undescended testis (cryptorchidism), posterior
+      urethral valves, congenital renal/ureteral anomalies, etc.
+  - name: renal_upper_tract
+    description: >
+      non-oncologic renal and upper-tract structural disease: simple and
+      complex renal cysts, ureteropelvic junction obstruction,
+      hydronephrosis, renal vascular disease (renal artery
+      stenosis/infarction), etc.
+  - name: trauma_reconstructive
+    description: >
+      genitourinary trauma (renal, ureteral, bladder, urethral, genital)
+      and reconstructive disease such as urethral stricture.
+  - name: other
+    description: "does not fit any of the above categories"
+
+prevalence_examples:
+  common_context: "seen routinely in general urology practice"
+  common: "benign prostatic hyperplasia, urinary tract infection, nephrolithiasis, erectile dysfunction, urinary incontinence, overactive bladder"
+  moderate_context: "seen occasionally"
+  moderate: "bladder cancer, prostatitis, epididymitis, renal cysts, varicocele, hydronephrosis, testicular torsion, renal cell carcinoma"
+  rare_context: "uncommon or orphan conditions"
+  rare: "penile cancer, posterior urethral valves, bladder exstrophy, Fournier gangrene, retroperitoneal fibrosis, rare upper tract urothelial tumors"
+
+question_type_examples:
+  diagnosis: "identifying a condition from clinical findings, imaging (ultrasound/CT urogram), cystoscopy, or lab workup"
+  treatment: "selecting therapy, drug/dosage, endoscopic or surgical procedure, management algorithm, or monitoring"
+  mechanism: "pathophysiology, drug mechanism, or disease biology"
+  epidemiology: "incidence, prevalence, risk factors, demographics, genetics, associations"
+  prognosis: "outcomes, staging, survival, recurrence"
+
+visual_reasoning_text: >
+  true if (a) the question mentions a cystoscopy image, imaging study
+  (ultrasound, CT urogram, MRI), or histopathology slide being shown, OR (b)
+  the question describes specific imaging or exam findings (stone location/
+  size, lesion appearance, anatomic anomaly) that must be interpreted
+  visually to answer correctly. False if the question is answerable from
+  factual recall alone.
+
+# DRAFT — please review before use. Keys must match disease_categories names
+# above, Title-Cased-with-spaces (e.g. "bph_luts" -> "Bph Luts").
+subcategories:
+  Urologic Oncology: ["Renal Cell Carcinoma", "Bladder Cancer", "Prostate Cancer", "Testicular Cancer", "Upper Tract & Penile Malignancy"]
+  Bph Luts: ["Benign Prostatic Hyperplasia", "Lower Urinary Tract Symptoms & Management"]
+  Urolithiasis: ["Nephrolithiasis", "Ureteral Stones", "Metabolic Stone Evaluation"]
+  Urologic Infection: ["Urinary Tract Infection", "Pyelonephritis & Urosepsis", "Prostatitis & Epididymo-orchitis"]
+  Male Reproductive: ["Erectile Dysfunction", "Male Infertility", "Varicocele & Hypogonadism", "Peyronie Disease"]
+  Female Pelvic Floor: ["Urinary Incontinence", "Overactive Bladder", "Pelvic Organ Prolapse", "Neurogenic Bladder"]
+  Pediatric Congenital: ["Vesicoureteral Reflux", "Hypospadias & Genital Anomalies", "Undescended Testis", "Congenital Renal/Ureteral Anomalies"]
+  Renal Upper Tract: ["Renal Cysts & Masses (Non-Oncologic)", "UPJ Obstruction & Hydronephrosis", "Renal Vascular Disease"]
+  Trauma Reconstructive: ["Genitourinary Trauma", "Urethral Stricture Disease"]
+  Other: ["Systemic Disease Manifestations", "Unclassified"]
+
+manual_dedup_patches: {}

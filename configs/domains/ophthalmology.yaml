@@ -1,0 +1,97 @@
+# Domain config distilled from scripts/categorize_questions_ophthalmology.py's
+# hardcoded SYSTEM_PROMPT/VALID_DISEASE_CATEGORY (disease_categories,
+# prevalence_examples, question_type_examples, visual_reasoning_text below are
+# an unchanged carry-over of that script's wording). `subcategories` is new —
+# draft only, please sanity-check before it's used for real.
+
+domain: ophthalmology
+expert_label: "an ophthalmology expert"
+entity_noun: "ophthalmology disease"
+disease_examples: ["primary open-angle glaucoma", "diabetic retinopathy", "retinoblastoma"]
+
+disease_categories:
+  - name: cornea_external
+    description: >
+      cornea, conjunctiva, sclera, and ocular surface disease: keratitis,
+      corneal ulcer, dry eye, pterygium, conjunctivitis, keratoconus,
+      corneal dystrophies, Fuchs endothelial dystrophy, etc.
+  - name: glaucoma
+    description: >
+      primary and secondary glaucomas, ocular hypertension, angle-closure
+      disease, and glaucoma surgery/monitoring.
+  - name: lens_cataract
+    description: >
+      cataract (all types), lens dislocation/subluxation, aphakia,
+      pseudophakia and IOL-related issues.
+  - name: retina_vitreous
+    description: >
+      retinal and vitreous disease: diabetic retinopathy, AMD, retinal
+      detachment, retinal vascular occlusions, retinopathy of prematurity,
+      macular degeneration/holes, vitreous hemorrhage, retinitis pigmentosa,
+      etc.
+  - name: uveitis_inflammatory
+    description: >
+      anterior/intermediate/posterior/panuveitis and other intraocular
+      inflammatory disease, endophthalmitis, scleritis, episcleritis.
+  - name: neuro_ophthalmology
+    description: >
+      optic nerve and visual pathway disease: optic neuritis, papilledema,
+      ischemic optic neuropathy, cranial nerve palsies affecting eye
+      movement, nystagmus, visual field defects from CNS lesions, etc.
+  - name: oculoplastics_orbit
+    description: >
+      eyelid, lacrimal system, and orbital disease: ptosis, entropion/
+      ectropion, chalazion, orbital cellulitis, thyroid eye disease,
+      orbital tumors, lacrimal duct obstruction, etc.
+  - name: strabismus_pediatric
+    description: >
+      strabismus, amblyopia, and other pediatric/binocular vision
+      disorders.
+  - name: refractive_optics
+    description: >
+      refractive error, optics of the eye, contact lenses, and refractive
+      surgery (LASIK, PRK, etc.).
+  - name: other
+    description: "does not fit any of the above categories"
+
+prevalence_examples:
+  common_context: "seen routinely in general ophthalmology practice"
+  common: "cataract, refractive error, dry eye, conjunctivitis, diabetic retinopathy, primary open-angle glaucoma, age-related macular degeneration, blepharitis, pterygium"
+  moderate_context: "seen occasionally"
+  moderate: "retinal detachment, uveitis, optic neuritis, thyroid eye disease, keratoconus, central/branch retinal vein occlusion, amblyopia, strabismus, angle-closure glaucoma"
+  rare_context: "uncommon or orphan conditions"
+  rare: "retinoblastoma, retinitis pigmentosa, rare corneal dystrophies, giant cell arteritis with visual loss, rare orbital tumors, congenital glaucoma, inherited optic neuropathies (e.g. Leber hereditary optic neuropathy)"
+
+question_type_examples:
+  diagnosis: "identifying a condition from clinical findings, imaging, or workup"
+  treatment: "selecting therapy, drug/dosage, procedure, management algorithm, or monitoring"
+  mechanism: "pathophysiology, drug mechanism, or disease biology"
+  epidemiology: "incidence, prevalence, risk factors, demographics, genetics, associations"
+  prognosis: "outcomes, staging, visual prognosis, recurrence"
+
+visual_reasoning_text: >
+  true if (a) the question mentions an image, photograph, fundus
+  photo, OCT/slit-lamp image, visual field printout, or other imaging being
+  shown, OR (b) the question describes specific exam findings (fundus
+  appearance, corneal/anterior segment morphology, pupil or eye movement
+  findings, visual field pattern) that must be interpreted visually to
+  answer correctly. False if the question is answerable from factual recall
+  alone.
+
+# DRAFT — new for this refactor, not yet validated against real data. Keys
+# must match the disease_categories names above, Title-Cased-with-spaces
+# (dedup_diseases.py's `.str.replace("_", " ").str.title()` transform), e.g.
+# "cornea_external" -> "Cornea External".
+subcategories:
+  Cornea External: ["Infectious/Inflammatory Keratitis", "Ocular Surface & Dry Eye", "Corneal Dystrophy/Degeneration", "Conjunctival & Scleral Disease"]
+  Glaucoma: ["Primary Open-Angle", "Primary Angle-Closure", "Secondary Glaucoma", "Congenital/Pediatric Glaucoma"]
+  Lens Cataract: ["Age-Related Cataract", "Secondary/Complicated Cataract", "Congenital Cataract", "Lens Position Disorders"]
+  Retina Vitreous: ["Diabetic Retinopathy", "Age-Related Macular Degeneration", "Retinal Vascular Occlusion", "Retinal Detachment & Tears", "Inherited Retinal Disease", "Vitreous Disease"]
+  Uveitis Inflammatory: ["Anterior Uveitis", "Intermediate/Posterior/Panuveitis", "Scleritis & Episcleritis", "Infectious Endophthalmitis"]
+  Neuro Ophthalmology: ["Optic Neuropathy", "Visual Field & Pathway Disorders", "Ocular Motility & Cranial Nerve Palsy", "Nystagmus & Pupillary Disorders"]
+  Oculoplastics Orbit: ["Eyelid Malposition & Lid Disease", "Lacrimal System Disorders", "Orbital Inflammatory/Infectious Disease", "Orbital Tumors & Thyroid Eye Disease"]
+  Strabismus Pediatric: ["Strabismus", "Amblyopia", "Pediatric/Congenital Anomalies"]
+  Refractive Optics: ["Refractive Error", "Contact Lens-Related", "Refractive Surgery"]
+  Other: ["Trauma", "Systemic Disease Manifestations", "Unclassified"]
+
+manual_dedup_patches: {}

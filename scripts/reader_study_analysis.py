@@ -58,8 +58,8 @@ warnings.filterwarnings("ignore", category=sm.tools.sm_exceptions.ConvergenceWar
 
 def parse_args():
     p = argparse.ArgumentParser(description="Reader study statistical analysis")
-    p.add_argument("--responses",        default="./results/reader_study/responses.csv")
-    p.add_argument("--source_ratings",   default="./results/reader_study/source_ratings.csv")
+    p.add_argument("--responses",        default="./results/dermatology/reader_study/responses.csv")
+    p.add_argument("--source_ratings",   default="./results/dermatology/reader_study/source_ratings.csv")
     p.add_argument("--llm_judge_csv",    default=None,
                    help="Optional CSV with LLM-judge ratings for kappa validation")
     p.add_argument("--alt_responses_csv",     default=None,

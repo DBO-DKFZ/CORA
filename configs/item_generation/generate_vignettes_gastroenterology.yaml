@@ -1,0 +1,65 @@
+# Generate MedQA-style vignettes from open-access gastroenterology case reports.
+#   python -m item_generation.pubmed_cases.generate_diagnosis_items \
+#       --config configs/item_generation/generate_vignettes_gastroenterology.yaml
+#
+# WHY THIS EXISTS — the gastro MedQA pool is saturated: llama-4 scores 90.9%
+# on it unaided, which is above the measured break-even (~82.5%) at which
+# retrieval can pay for itself. Urology (base 82.6%) gains +3.7 pts from RAG,
+# ophthalmology (86.7%) is flat at -0.1, gastro (90.9%) loses -4.2. This test
+# set exists to move gastro left on that curve using material published after
+# the answering model's training cutoff.
+#
+# Source is the post-cutoff (2025+) PMC open-access GI case reports, fetched with
+#   "Digestive System Diseases"[majr] AND "Case Reports"[pt] AND hasabstract
+#   AND "2025"[dp]:"3000"[dp] AND "Humans"[mesh] AND "pubmed pmc open access"[sb]
+# [majr] (MeSH Major Topic) rather than [mesh] keeps only reports where a
+# digestive disease is the central focus — the same choice the dermatology
+# query makes, and it measured 96.9% on-topic here versus 8.5% for the derm
+# corpus scanned with GI terms.
+#
+# Input is the date-AUDITED clean set, not the raw fetch: audit_case_report_dates.py
+# resolves each record's earliest public appearance (including preprints) and drops
+# anything first public before the cutoff, so a 2025 "publication" that was on a
+# preprint server in 2023 cannot leak in.
+#
+# This 200-case run already completed (see Data/pubmed_cases/gastroenterology/generated/diagnosis_items.jsonl) and the persisted
+# Data/pubmed_cases/gastroenterology/intermediate/clean_2025_2026.jsonl has since been removed -- it was a pure
+# filtered join of the raw fetch + dateaudit sidecar, free to recompute. If
+# this config is ever run again, first rebuild that join with:
+#   python -c "
+#   from item_generation.pubmed_cases.prescreen import load_date_filtered
+#   import json
+#   rows = load_date_filtered('Data/pubmed_cases/gastroenterology/raw/case_reports_2025_2026.jsonl',
+#                              'Data/pubmed_cases/gastroenterology/raw/dateaudit_2025_2026.jsonl')
+#   open('Data/pubmed_cases/gastroenterology/intermediate/clean_2025_2026.jsonl', 'w').writelines(
+#       json.dumps(r) + '\n' for r in rows)"
+#
+# NOTE: retrieval deliberately stays on the existing gastroenterology guidelines +
+# Yamada's book. No pre-cutoff case-report collection is built (unlike the
+# dermatology arm). Watch the RESCUE RATE when reading results: these are
+# diagnosis-only items about rare presentations, and the guidelines are by their
+# own description "weak on descriptive knowledge... almost nothing to identify an
+# unnamed condition from a constellation of signs alone". Yamada's Part 1, which
+# is organised by presenting complaint, is what has to carry the rescue. A low
+# base accuracy paired with a low rescue rate means the corpus, not the test set,
+# is the limiting factor.
+
+input_jsonl: "Data/pubmed_cases/gastroenterology/intermediate/clean_2025_2026.jsonl"
+output_jsonl: "Data/pubmed_cases/gastroenterology/generated/diagnosis_items.jsonl"
+
+# Same generation + adversarial verifier models as the dermatology arm, so the
+# two case-report test sets stay comparable.
+model: "claude-sonnet-4-6"
+provider: "anthropic"
+verifier_model: "claude-sonnet-4-6"
+verifier_provider: "anthropic"
+
+# 200 source cases -> ~155 kept items, calibrated on the dermatology run's
+# measured yield of 0.78 kept per case (1061 kept from 1362 cases; the verifier
+# rejected 30% of candidates for leakage, multiple-correct options, or being
+# unanswerable without an image). Deliberately a first tranche: assess whether
+# base accuracy actually falls below the ~82.5% break-even before generating more.
+sample_size: 200
+body_char_limit: 14000
+max_workers: 8
+verbose: true

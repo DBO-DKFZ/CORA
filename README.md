@@ -30,7 +30,7 @@ checklist.
 
 The fastest way to verify the manuscript's headline results — **no GPU, no LLM API
 key, no data download, under a minute total.** The de-identified reader-study data
-ships with the repo (`results/reader_study/{responses,source_ratings}.csv`), and the
+ships with the repo (`results/dermatology/reader_study/{responses,source_ratings}.csv`), and the
 analysis script only needs five common Python packages, not the full pipeline
 environment:
 
@@ -186,7 +186,7 @@ python build_index.py --data-dir demo/corpus --chroma-path demo/chromadb_demo \
                       --device cpu --batch-size 8
 
 # 2. Agentic retrieval (plan → decompose → retrieve → self-critique → reformulate)
-python run_agentic_retrieval_gaps.py --config demo/configs/agentic_retrieval_demo.yaml
+python run_agentic_retrieval.py --config demo/configs/agentic_retrieval_demo.yaml
 
 # 3. Cross-encoder reranking
 python run_reranker.py --config demo/configs/reranker_demo.yaml
@@ -229,7 +229,7 @@ sed -e 's|demo/chromadb_demo|demo/chromadb_demo_snowflake|g' \
     demo/configs/agentic_retrieval_demo.yaml > demo/configs/agentic_retrieval_demo_snowflake.yaml
 
 # 2'. Retrieval against the real-embedder index
-python run_agentic_retrieval_gaps.py --config demo/configs/agentic_retrieval_demo_snowflake.yaml
+python run_agentic_retrieval.py --config demo/configs/agentic_retrieval_demo_snowflake.yaml
 ```
 
 Steps 3–5 are unchanged (`reranker_demo.yaml`, `answerer_demo_rag.yaml`,
@@ -347,7 +347,7 @@ python build_index.py --data-dir <corpus-root> --chroma-path <db-dir> \
 `--embed-model` **must** match the `embed_model` in the retrieval config that later
 queries this index; querying with a different embedder silently returns meaningless
 neighbours. Defaults reproduce the paper's index
-(`Snowflake/snowflake-arctic-embed-l-v2.0` into `./chromadb_snowflakev2`).
+(`Snowflake/snowflake-arctic-embed-l-v2.0` into `./chromadbs/dermatology`).
 `python build_index.py --help` lists all flags. PMC case reports are added to a
 third collection (`case_reports`) by [ingest_case_reports.py](ingest_case_reports.py),
 which also enforces the leakage exclusion described in its docstring.
@@ -430,22 +430,22 @@ python build_index.py
 python ingest_case_reports.py --input <path-to-pmc-case-reports.jsonl> --embed
 
 # Retrieval: agentic (multi-step, gap-driven) or naive single-shot
-python run_agentic_retrieval_gaps.py        --config configs/agentic_retrieval_gaps.yaml
-python run_agentic_retrieval_gaps_pubmed.py --config configs/agentic_retrieval_gaps_pubmed.yaml
-python run_naive_retrieval.py               --config configs/naive_retrieval.yaml
+python run_agentic_retrieval.py        --config configs/retrieval/agentic_retrieval_dermatology.yaml
+python run_agentic_retrieval_pubmed.py --config configs/retrieval/agentic_retrieval_dermatology_pubmed.yaml
+python run_naive_retrieval.py               --config configs/retrieval/naive_retrieval.yaml
 
 # Rerank
-python run_reranker.py --config configs/reranker_mixedbread.yaml
-python run_reranker.py --config configs/reranker_naiverag.yaml
+python run_reranker.py --config configs/reranker/reranker_mixedbread.yaml
+python run_reranker.py --config configs/reranker/reranker_naiverag.yaml
 
 # Answer — one config per model × condition (base / RAG / naive-RAG), e.g.
-python run_answerer.py --config configs/gpt5/answerer_gpt5_pubmed_rag.yaml
-python run_answerer.py --config configs/gpt5/answerer_gpt5_pubmed_base.yaml
-#   … repeat for configs/{gpt5mini,qwen2.5,llama4,gemma3,deepseekv3.1,mistrallarge2,minimax2.7}/
+python run_answerer.py --config configs/answerer/gpt5/answerer_gpt5_pubmed_rag.yaml
+python run_answerer.py --config configs/answerer/gpt5/answerer_gpt5_pubmed_base.yaml
+#   … repeat for configs/answerer/{gpt5mini,qwen2.5,llama4,gemma3,deepseekv3.1,mistrallarge2,minimax2.7}/
 
 # Score
-python run_answer_judge.py       --config configs/answer_judge.yaml        # per results CSV
-python run_faithfulness_judge.py --config configs/faithfulness_judge.yaml
+python run_answer_judge.py       --config configs/judge/answer_judge.yaml        # per results CSV
+python run_faithfulness_judge.py --config configs/judge/faithfulness_judge.yaml
 ```
 
 Analyses and figures, once the result CSVs exist:

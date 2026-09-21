@@ -1,0 +1,16 @@
+# Judge the open-ended base (no-retrieval) answers on the post-cutoff
+# gastroenterology case-report set.
+#
+# include_question is false, matching the dermatology/pubmed arm: the judge sees
+# only reference-vs-candidate, not the vignette. That stops it re-solving the
+# case and grading against its own opinion instead of the source's diagnosis.
+#
+# Verdict columns (verdict, verdict_explanation, verdict_raw) are written back
+# into input_csv in place; the script resumes by skipping already-judged rows.
+input_csv: results/gastroenterology/results_llama4_gastro_casereports_base.csv
+
+model: "claude-sonnet-4-6"
+provider: "anthropic"
+
+include_question: false
+verbose: true

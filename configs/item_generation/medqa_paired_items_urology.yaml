@@ -1,0 +1,71 @@
+# Build paired reader-study items (Q1 diagnosis, Q2 next investigation) from
+# MedQA urology vignettes.
+#
+#   python -m item_generation.medqa.generate_paired_items \
+#       --config configs/item_generation/medqa_paired_items_urology.yaml
+#
+# Copied from configs/item_generation/medqa_paired_items_gastroenterology.yaml: only the I/O
+# paths, specialty and in-scope disciplines changed. Everything below the
+# "Source pool" block is domain-independent and left as-is.
+#
+# NOTE: every key except the paths is part of the run fingerprint, so editing
+# one invalidates an in-progress checkpoint. Finish a run before tuning.
+
+# --- I/O ---
+# Relative paths resolve against the repo root, not the working directory.
+medqa_json: /home/t252a/data/derma/medqa_urology.json
+categories_csv: ./results/urology/question_categories.csv
+output_jsonl: ./Data/medqa/urology/generated/paired_items_pilot.jsonl
+
+# --- Domain ---
+specialty: urology
+
+# The scope filter. An item is dropped as OUT_OF_SCOPE unless the discipline
+# that would OWN the patient is one of these. Untuned for this domain yet --
+# check the OUT_OF_SCOPE rejects on the first pilot before a full run, same as
+# was done for gastro (nephrology covers renal colic/AKI/stone-adjacent cases
+# that a urology panel may or may not want).
+in_scope_disciplines:
+  - urology
+  - nephrology
+
+# --- Source pool ---
+# Column -> required value in categories_csv, compared as strings. An unknown
+# column raises rather than matching nothing. requires_visual_reasoning is a
+# string here because that is how the CSV stores it.
+pool_filters:
+  question_structure: vignette
+  question_type: diagnosis
+  requires_visual_reasoning: "False"
+
+# The reader panel is adult specialists, so paediatric sources are dropped
+# before any paid call. Set false for a paediatric panel; the model is still
+# asked for is_adult either way, as a backstop.
+adults_only: true
+
+# Questions to stride-sample when neither --n nor --all is given.
+n_pilot: 50
+
+# --- Models ---
+# verifier_* default to model/provider when omitted. Do NOT switch models to
+# work around JSON echoing: the plain-text prompt form already fixed that.
+model: zai-org/GLM-5.3
+provider: together
+verifier_model: openai/gpt-oss-120b
+verifier_provider: together
+
+generation_temperature: 0.1   # the review call is always temperature 0
+generation_attempts: 3        # schema retries per item before it is deferred
+
+# --- Guards ---
+# Catastrophic-failure guard after the confirming-test text is cut. Deliberately
+# low: answerability is the verifier's call, this only rejects stems left with
+# almost no clinical content.
+min_vignette_chars: 40
+
+# Q2 needs at least this many named investigations. Demanding one per option was
+# the single largest source of retries for no measured quality gain.
+min_investigation_options: 3
+
+max_workers: 8
+verbose: true

@@ -7,7 +7,7 @@ Tokens are counted for the actual prompt sent to the answerer LLM:
   - question only                        (for non-rag / insufficient records)
 
 Usage:
-    python count_tokens.py [--dir results/retrieved_docs_medqa_snowflakev2]
+    python count_tokens.py [--dir results/dermatology/retrieved_docs_medqa_snowflakev2]
                            [--model gpt-4o]
                            [--sort {tokens,id}]
                            [--top N]
@@ -106,7 +106,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Count answerer LLM tokens per retrieved-docs JSON file.")
     parser.add_argument(
         "--dir",
-        default="results/retrieved_docs_medqa_snowflakev2",
+        default="results/dermatology/retrieved_docs_medqa_snowflakev2",
         help="Directory of per-question JSON files",
     )
     parser.add_argument(

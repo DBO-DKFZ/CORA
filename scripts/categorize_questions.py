@@ -1,17 +1,17 @@
 """
 categorize_questions.py (Scipt 1/3)
 
-Categorize dermatology benchmark questions along five axes using an LLM.
+Categorize dermatology benchmark questions along six axes using an LLM.
 
 Output CSV columns:
     question_id, disease, disease_category, disease_prevalence, question_type,
-    requires_visual_reasoning, raw_llm_response
+    requires_visual_reasoning, question_structure, raw_llm_response
 
 The script is resumable: already-processed question IDs in the output CSV
 are skipped. Each result is written immediately so progress is not lost.
 
 Usage:
-    python categorize_questions.py --config configs/categorize_questions.yaml
+    python categorize_questions.py --config configs/item_generation/categorize_questions.yaml
 """
 
 import argparse
@@ -34,67 +34,91 @@ from together import Together
 
 REQUIRED_KEYS = ("model", "provider", "input_json", "output_csv")
 
-SYSTEM_PROMPT = """You are a dermatology expert. For each multiple-choice question, return a JSON object categorizing it along five axes.
+DEFAULT_DOMAIN_CONFIG = "configs/domains/dermatology.yaml"
+
+# Populated from a domain config (see build_system_prompt/build_valid_categories
+# and main()); the dermatology values above were the hardcoded defaults before
+# this became domain-config-driven, and configs/domains/dermatology.yaml is a
+# byte-faithful extraction of them, so existing runs are unaffected.
+SYSTEM_PROMPT = None
+VALID_DISEASE_CATEGORY = None
+
+
+def load_domain_config(path: str) -> dict:
+    with open(path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def build_system_prompt(domain: dict) -> str:
+    categories = domain["disease_categories"]
+    name_width = max(len(f'"{c["name"]}"') for c in categories) + 2
+    categories_block = "\n".join(
+        f'  {(chr(34) + c["name"] + chr(34)).ljust(name_width)}— {c["description"].strip()}'
+        for c in categories
+    )
+    category_enum = "|".join(c["name"] for c in categories)
+    examples_str = ", ".join(f'"{e}"' for e in domain.get("disease_examples", []))
+
+    pe = domain["prevalence_examples"]
+    qte = domain["question_type_examples"]
+
+    return f"""You are {domain['expert_label']}. For each multiple-choice question, return a JSON object categorizing it along six axes.
 
 Do NOT include any analysis, explanation, or commentary. Output ONLY the JSON object — no markdown, no text before or after:
 
-{
+{{
   "disease": "<specific disease or condition name, or 'general' if not disease-specific>",
-  "disease_category": "<infectious|inflammatory|neoplastic|genetic_rare|hair_nail|pigmentation|metabolic_systemic|other>",
+  "disease_category": "<{category_enum}>",
   "disease_prevalence": "<common|moderate|rare>",
   "question_type": "<diagnosis|treatment|mechanism|epidemiology|prognosis|other>",
-  "requires_visual_reasoning": <true|false>
-}
+  "requires_visual_reasoning": <true|false>,
+  "question_structure": "<one_liner|short_stem|vignette>"
+}}
 
 Definitions:
 
-disease: the specific named condition (e.g. "acne vulgaris", "pemphigus vulgaris", "xeroderma pigmentosum").
+disease: the specific named condition (e.g. {examples_str}).
   Use "general" only if the question is not about any specific disease.
 
 disease_category (examples are illustrative, not exhaustive — use the best-matching category):
-  "infectious"          — bacterial, viral, fungal, or parasitic skin infections (e.g. tinea,
-                          impetigo, herpes zoster, scabies, candidiasis, onychomycosis,
-                          leishmaniasis, etc.)
-  "inflammatory"        — immune-mediated and inflammatory dermatoses: eczema, psoriasis,
-                          autoimmune blistering diseases, vasculitis, drug reactions, acne,
-                          rosacea, lupus, dermatomyositis, urticaria, contact dermatitis, etc.
-  "neoplastic"          — benign and malignant skin tumours and lymphomas: melanoma, BCC, SCC,
-                          mycosis fungoides, Kaposi sarcoma, actinic keratosis, nevi, DFSP, etc.
-  "genetic_rare"        — inherited genodermatoses and rare syndromes with cutaneous
-                          manifestations: epidermolysis bullosa, ichthyosis, xeroderma
-                          pigmentosum, neurofibromatosis, Darier disease, Ehlers-Danlos, etc.
-  "hair_nail"           — disorders primarily of hair or nail: alopecia areata, telogen
-                          effluvium, androgenetic alopecia, nail dystrophies, trichorrhexis, etc.
-  "pigmentation"        — disorders of melanin pigmentation: vitiligo, melasma, acanthosis
-                          nigricans, post-inflammatory hyper/hypopigmentation, albinism, etc.
-  "metabolic_systemic"  — cutaneous manifestations of systemic or metabolic disease: diabetic
-                          dermopathy, pretibial myxedema, xanthomas, sarcoidosis, amyloidosis,
-                          nutritional deficiency dermatoses (pellagra, scurvy), etc.
-  "other"               — does not fit any of the above categories
+{categories_block}
 
 disease_prevalence:
-  "common"   — seen routinely in general dermatology practice: acne, psoriasis, eczema,
-               atopic dermatitis, melanoma, BCC, SCC, rosacea, seborrheic dermatitis, tinea,
-               urticaria, contact dermatitis, warts, molluscum, onychomycosis, scabies
-  "moderate" — seen occasionally: pemphigus vulgaris, bullous pemphigoid, dermatomyositis,
-               cutaneous lupus, pityriasis rosea, lichen planus, mycosis fungoides,
-               Kaposi sarcoma, vitiligo, alopecia areata, hidradenitis suppurativa
-  "rare"     — uncommon or orphan conditions: genodermatoses (epidermolysis bullosa,
-               ichthyosis, xeroderma pigmentosum, Darier disease), rare vasculitides,
-               rare tumors (Merkel cell carcinoma, DFSP), rare drug reactions (TEN, SJS)
+  "common"   — {pe['common_context']}: {pe['common']}
+  "moderate" — {pe['moderate_context']}: {pe['moderate']}
+  "rare"     — {pe['rare_context']}: {pe['rare']}
 
 question_type:
-  "diagnosis"    — identifying a condition from clinical findings, histopathology, or workup
-  "treatment"    — selecting therapy, drug dosage, management algorithm, or monitoring
-  "mechanism"    — pathophysiology, drug mechanism, immune response, or disease biology
-  "epidemiology" — incidence, prevalence, risk factors, demographics, genetics, associations
-  "prognosis"    — outcomes, staging, survival, Breslow thickness, recurrence
+  "diagnosis"    — {qte['diagnosis']}
+  "treatment"    — {qte['treatment']}
+  "mechanism"    — {qte['mechanism']}
+  "epidemiology" — {qte['epidemiology']}
+  "prognosis"    — {qte['prognosis']}
   "other"        — does not fit the above
 
-requires_visual_reasoning: true if (a) the question mentions an image, photograph, figure,
-dermoscopy image, or histopathology slide being shown, OR (b) the question describes specific
-lesion morphology (color, borders, surface texture, distribution) that must be interpreted to
-answer correctly. False if the question is answerable from factual recall alone."""
+requires_visual_reasoning: {domain['visual_reasoning_text'].strip()}
+
+question_structure:
+  "one_liner"   — Pure factual recall with no scenario of any kind. The question is a
+                  direct definition, association, or classification with no patient, no
+                  research study, and no clinical context.
+                  e.g. "X is caused by ___", "X sign is seen in ___", "What is erythema?"
+                  A question with a patient, a researcher, a study, or any described
+                  scenario is NOT a one_liner even if it is short.
+  "short_stem"  — A patient is mentioned but the clinical picture is sparse: typically
+                  just age + 1 symptom or a single finding, with no physical exam,
+                  no lab/biopsy results, and no meaningful history. The answer follows
+                  directly without differential reasoning.
+                  Rule: if you can remove the patient framing and it becomes a one_liner,
+                  it is a short_stem.
+  "vignette"    — A rich clinical scenario with at least THREE of the following present:
+                  age, chief complaint/duration, physical exam findings, lab/biopsy/imaging
+                  results, relevant past history or medications, vital signs.
+                  Requires working through a clinical scenario or differential to answer."""
+
+
+def build_valid_categories(domain: dict) -> set:
+    return {c["name"] for c in domain["disease_categories"]}
 
 FIELDNAMES = [
     "question_id",
@@ -103,6 +127,7 @@ FIELDNAMES = [
     "disease_prevalence",
     "question_type",
     "requires_visual_reasoning",
+    "question_structure",
     "raw_llm_response",
 ]
 
@@ -159,6 +184,7 @@ def append_row(path: Path, row: dict) -> None:
 VALID_DISEASE_CATEGORY  = {"infectious", "inflammatory", "neoplastic", "genetic_rare", "hair_nail", "pigmentation", "metabolic_systemic", "other"}
 VALID_DISEASE_PREVALENCE = {"common", "moderate", "rare"}
 VALID_QUESTION_TYPE      = {"diagnosis", "treatment", "mechanism", "epidemiology", "prognosis", "other"}
+VALID_QUESTION_STRUCTURE = {"one_liner", "short_stem", "vignette"}
 
 
 def make_client(provider: str):
@@ -240,6 +266,8 @@ def process_question(q: dict, client, model: str, provider: str, verbose: bool) 
                 parsed["disease_prevalence"] = ""
             if parsed.get("question_type") not in VALID_QUESTION_TYPE:
                 parsed["question_type"] = "other"
+            if parsed.get("question_structure") not in VALID_QUESTION_STRUCTURE:
+                parsed["question_structure"] = ""
             return parsed, raw
         except Exception as e:
             rate_limited = _is_rate_limit(e)
@@ -260,6 +288,8 @@ def process_question(q: dict, client, model: str, provider: str, verbose: bool) 
 
 
 def main() -> None:
+    global SYSTEM_PROMPT, VALID_DISEASE_CATEGORY
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True, help="Path to YAML config file")
     args = parser.parse_args()
@@ -270,6 +300,10 @@ def main() -> None:
     output_path = Path(cfg["output_csv"])
     verbose = cfg.get("verbose", True)
     max_workers = cfg.get("max_workers", 2)
+
+    domain = load_domain_config(cfg.get("domain_config", DEFAULT_DOMAIN_CONFIG))
+    SYSTEM_PROMPT = build_system_prompt(domain)
+    VALID_DISEASE_CATEGORY = build_valid_categories(domain)
 
     questions = load_questions(cfg["input_json"])
     done_ids = load_done_ids(output_path)
@@ -312,6 +346,7 @@ def main() -> None:
                 "disease_prevalence": parsed.get("disease_prevalence", ""),
                 "question_type": parsed.get("question_type", ""),
                 "requires_visual_reasoning": parsed.get("requires_visual_reasoning", ""),
+                "question_structure": parsed.get("question_structure", ""),
                 "raw_llm_response": raw,
             })
 
@@ -323,7 +358,8 @@ def main() -> None:
                     f"{parsed.get('disease_category', '')} | "
                     f"{parsed.get('disease_prevalence', '')} | "
                     f"{parsed.get('question_type', '')} | "
-                    f"visual={parsed.get('requires_visual_reasoning', '')}"
+                    f"visual={parsed.get('requires_visual_reasoning', '')} | "
+                    f"structure={parsed.get('question_structure', '')}"
                 )
 
     bar.close()

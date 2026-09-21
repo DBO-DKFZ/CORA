@@ -15,6 +15,7 @@ import os
 import json
 import time
 import pandas as pd
+import yaml
 import anthropic
 from dotenv import load_dotenv
 
@@ -29,13 +30,21 @@ TEST_SAMPLE_SIZE = 100
 # Input/output paths default to the medqa run; override with --input/--output
 # to apply the same pipeline to another dataset (e.g. pubmed).
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--input",  default="./results/question_categories.csv",
+parser.add_argument("--input",  default="./results/dermatology/question_categories.csv",
                     help="raw question_categories.csv (output of categorize_questions.py)")
-parser.add_argument("--output", default="./results/dedup_map.csv",
+parser.add_argument("--output", default="./results/dermatology/dedup_map.csv",
                     help="dedup_map.csv to write")
+parser.add_argument("--domain-config", default="configs/domains/dermatology.yaml",
+                    help="Domain YAML with entity_noun + manual_dedup_patches "
+                         "(default: dermatology, matching this script's original behavior)")
 args = parser.parse_args()
 INPUT_CSV = args.input
 DEDUP_CSV = args.output
+
+with open(args.domain_config, "r", encoding="utf-8") as f:
+    _domain = yaml.safe_load(f)
+ENTITY_NOUN = _domain.get("entity_noun", "disease")
+MANUAL_PATCHES = _domain.get("manual_dedup_patches") or {}
 
 load_dotenv()
 api_key = os.environ.get("ANTHROPIC_API_KEY")
@@ -76,7 +85,7 @@ def deduplicate_batch(disease_list: list[str]) -> dict:
     """
     Send a batch to Claude and get back {original_name: canonical_name}.
     """
-    prompt = f"""You are a medical terminology expert. Below is a list of skin disease names.
+    prompt = f"""You are a medical terminology expert. Below is a list of {ENTITY_NOUN} names.
 Many may be duplicates: same disease with different spellings, accents, British/American
 variants, synonym names, or with/without parenthetical suffixes.
 
@@ -164,12 +173,7 @@ deduped = (result_df.groupby("canonical_disease")
 
 # ── 5b. Manual patches — missed merges not caught by LLM passes ───────────────
 # Same disease, different names that ended up as separate canonicals after pass 2.
-MANUAL_PATCHES = {
-    "Genital Warts":   "Condylomata Acuminata",       # common name vs medical term
-    "Cutaneous Warts": "Verruca Vulgaris",             # generic vs specific
-    "Herpes Simplex":  "Herpes Simplex Virus Infection",
-    "Herpes Labialis": "Herpes Simplex Labialis",
-}
+# Loaded from --domain-config's manual_dedup_patches (empty for domains without any).
 result_df["canonical_disease"] = result_df["canonical_disease"].replace(MANUAL_PATCHES)
 n_after_patch = result_df["canonical_disease"].nunique()
 print(f"  After manual patches     : {n_after_patch}")

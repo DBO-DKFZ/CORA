@@ -1,0 +1,14 @@
+# Citation-support judge for the gastroenterology RAG run.
+# Sample: all eligible wrong answers + random correct fill to n=350 (seed 20260913),
+# built by scratchpad/mksample.py. Stratified, so reweight for pool marginals.
+
+input_csv: /tmp/claude-1003/-home-t252a-dermrag/d893a0e6-aa16-4c87-9e02-57ddc5a08307/scratchpad/judge_sample_gastroenterology.csv
+
+model: "openai/gpt-oss-120b"
+provider: "together"
+domain: "gastroenterology"
+
+output_csv: results/gastroenterology/faithfulness_llama4_gastroenterology_agenticrag.csv
+verbose: true
+
+only_sufficient: false

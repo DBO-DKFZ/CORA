@@ -1,0 +1,9 @@
+input_json: "/home/t252a/data/derma/medqa_urology.json"
+output_csv: "results/urology/question_categories.csv"
+domain_config: "configs/domains/urology.yaml"
+
+model: "claude-sonnet-4-6"
+provider: "anthropic"
+
+verbose: true
+max_workers: 8
