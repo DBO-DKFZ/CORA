@@ -1,121 +1,178 @@
 """
 Fix spelling mistakes in reader study question stems and answer options using GPT-5.
-Writes corrected files in-place; originals are backed up to reader_studies/dermatology/backups/manifests/.
+Writes corrected files in-place; originals are backed up to --backup-dir.
+
+The model never rewrites the text. It returns only the edits it wants, as exact
+find/replace pairs per field, and this script applies them after checking each
+one (see check_edit). Most questions need nothing, so the typical reply is
+{"edits": []} -- a few tokens instead of the whole question and every option.
+
+Replies are cached in <input-dir>/spelling_cache.json keyed on the exact text, so
+a --dry-run followed by a live run (or a re-run after an interruption) makes no
+repeat API calls. Live runs also write every accepted/rejected edit to
+<input-dir>/spelling_edits_log.json as a record of what was changed.
 """
 
+import argparse
+import difflib
+import glob
+import hashlib
 import json
 import os
+import re
 import shutil
-import argparse
-import glob
-from openai import OpenAI
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
 from dotenv import load_dotenv
+from openai import OpenAI
+from tqdm import tqdm
 
 load_dotenv()
 
-SYSTEM_PROMPT = (
-    "You are a medical editor. Fix spelling and grammatical mistakes in the given "
-    "question stem and answer options. Rules:\n"
-    "- Correct spelling and grammar errors only\n"
-    "- Do NOT change medical terminology, drug names, or clinical facts\n"
-    "- Do NOT rephrase or restructure sentences beyond fixing errors\n"
-    "- Do NOT change the meaning or correct/incorrect status of any answer option\n"
-    "- Return ONLY a JSON object with keys 'question' and 'answer_options'"
-)
+SYSTEM_PROMPT = """\
+You are a medical copy editor checking exam questions for typos.
 
-USER_TEMPLATE = """\
-Question: {question}
-Answer options: {answer_options}
+Return ONLY the edits needed, as JSON:
+{"edits": [{"field": "<question or option letter>", "find": "<exact text>", "replace": "<corrected text>"}]}
+Return {"edits": []} when nothing needs fixing -- this is the expected answer for most questions.
 
-Return ONLY valid JSON in this exact format:
-{{
-  "question": "<corrected question stem>",
-  "answer_options": {{"A": "<corrected>", "B": "<corrected>", "C": "<corrected>", "D": "<corrected>"}}
-}}"""
+Rules:
+- Fix only clear spelling mistakes, typos, and grammatical errors (e.g. "heart bum" -> "heartburn", "choleochal" -> "choledochal").
+- "field" is "question" or the letter of an answer option.
+- "find" must be copied exactly from that field and occur only once in it. Keep it short (a few words at most); add a neighbouring word only if needed to make it unique.
+- Do NOT change medical terms, drug names, abbreviations, numbers, units, or clinical facts.
+- Do NOT change British/American spelling, capitalisation, or punctuation style. Do NOT rephrase.
+- Do NOT change what any answer option means."""
+
+MODEL            = "gpt-5"
+MAX_WORKERS      = 8
+MAX_FIND_WORDS   = 5     # a spelling/grammar fix is local; longer spans are rewrites
+MIN_EDIT_RATIO   = 0.5   # find vs replace similarity -- "heart bum"->"heartburn" is ~0.9
+MIN_FIELD_RATIO  = 0.9   # whole field before vs after all accepted edits
+
+_NUMBER_RE = re.compile(r'\d+(?:[.,]\d+)?')
 
 
-def fix_question(client: OpenAI, entry: dict) -> dict:
-    prompt = USER_TEMPLATE.format(
-        question=entry["question"],
-        answer_options=json.dumps(entry["answer_options"]),
-    )
+# ── LLM ───────────────────────────────────────────────────────────────────────
+
+def _user_message(entry: dict) -> str:
+    lines = [f"[question]\n{entry['question']}", ""]
+    lines += [f"[{k}] {v}" for k, v in entry["answer_options"].items()]
+    return "\n".join(lines)
+
+
+def _cache_key(entry: dict, model: str) -> str:
+    payload = json.dumps([model, SYSTEM_PROMPT, entry["question"], entry["answer_options"]],
+                         sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def request_edits(client: OpenAI, entry: dict, model: str) -> list[dict]:
+    """One call; raises on API or JSON failure (the caller retries next run)."""
     response = client.chat.completions.create(
-        model="gpt-5",
+        model=model,
         reasoning_effort="low",
+        response_format={"type": "json_object"},
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
+            {"role": "user", "content": _user_message(entry)},
         ],
     )
-    raw = response.choices[0].message.content.strip()
-    # Strip markdown code fences if present
-    if raw.startswith("```"):
-        raw = raw.split("```")[1]
-        if raw.startswith("json"):
-            raw = raw[4:]
-    corrected = json.loads(raw)
-    return corrected
+    edits = json.loads(response.choices[0].message.content).get("edits", [])
+    if not isinstance(edits, list):
+        raise ValueError(f"'edits' is not a list: {edits!r}")
+    return edits
 
 
-def process_file(client: OpenAI, path: str, dry_run: bool, backup_dir: str | None) -> int:
-    with open(path) as f:
-        data = json.load(f)
+# ── Guards ────────────────────────────────────────────────────────────────────
 
-    changed = 0
-    for entry in data:
-        original_q = entry["question"]
-        original_opts = dict(entry["answer_options"])
+def _field_text(entry: dict, field: str) -> str | None:
+    if field == "question":
+        return entry["question"]
+    return entry["answer_options"].get(field)
 
-        corrected = fix_question(client, entry)
 
-        q_changed = corrected["question"] != original_q
-        opts_changed = corrected["answer_options"] != original_opts
+def check_edit(entry: dict, edit: dict) -> str | None:
+    """Return None if the edit is acceptable, else the reason it is rejected."""
+    if not isinstance(edit, dict):
+        return "malformed edit"
+    field, find, replace = edit.get("field"), edit.get("find"), edit.get("replace")
+    if not isinstance(find, str) or not isinstance(replace, str) or not find:
+        return "missing find/replace"
+    text = _field_text(entry, str(field))
+    if text is None:
+        return f"unknown field {field!r}"
+    if find == replace:
+        return "no-op"
+    n = text.count(find)
+    if n != 1:
+        return f"find occurs {n}x in field"
+    if len(find.split()) > MAX_FIND_WORDS:
+        return f"find spans >{MAX_FIND_WORDS} words"
+    if difflib.SequenceMatcher(None, find, replace).ratio() < MIN_EDIT_RATIO:
+        return "replacement too different"
+    if _NUMBER_RE.findall(find) != _NUMBER_RE.findall(replace):
+        return "changes a number"
+    return None
 
-        if q_changed or opts_changed:
-            changed += 1
-            if dry_run:
-                print(f"\n[{path}] question_id={entry['question_id']}")
-                if q_changed:
-                    print(f"  Q before: {original_q}")
-                    print(f"  Q after:  {corrected['question']}")
-                if opts_changed:
-                    for k in original_opts:
-                        before = original_opts[k]
-                        after = corrected["answer_options"].get(k, before)
-                        if before != after:
-                            print(f"  {k} before: {before}")
-                            print(f"  {k} after:  {after}")
+
+def apply_edits(entry: dict, edits: list[dict]) -> tuple[dict, list[dict]]:
+    """Return (corrected {question, answer_options}, log of every edit with its outcome).
+    Option keys can't change: edits only patch text inside existing fields."""
+    fields = {"question": entry["question"], **entry["answer_options"]}
+    log = []
+    for edit in edits:
+        reason = check_edit(entry, edit)
+        if reason is None:
+            f = edit["field"]
+            # re-check against the already-patched text (two edits may overlap)
+            if fields[f].count(edit["find"]) != 1:
+                reason = "overlaps an earlier edit"
             else:
-                entry["question"] = corrected["question"]
-                entry["answer_options"] = corrected["answer_options"]
-                print(f"\n[{path}] question_id={entry['question_id']}")
-                if q_changed:
-                    print(f"  Q before: {original_q}")
-                    print(f"  Q after:  {corrected['question']}")
-                if opts_changed:
-                    for k in original_opts:
-                        before = original_opts[k]
-                        after = corrected["answer_options"].get(k, before)
-                        if before != after:
-                            print(f"  {k} before: {before}")
-                            print(f"  {k} after:  {after}")
+                fields[f] = fields[f].replace(edit["find"], edit["replace"])
+        log.append({**edit, "accepted": reason is None, "reason": reason})
 
-    if not dry_run and changed > 0:
-        if backup_dir:
-            rel = os.path.relpath(path)
-            backup_path = os.path.join(backup_dir, rel)
-            os.makedirs(os.path.dirname(backup_path), exist_ok=True)
-            shutil.copy2(path, backup_path)
-        with open(path, "w") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
+    for f, new in fields.items():
+        old = _field_text(entry, f)
+        if new != old and difflib.SequenceMatcher(None, old, new).ratio() < MIN_FIELD_RATIO:
+            fields[f] = old  # too much changed overall: keep the original field
+            for item in log:
+                if item.get("field") == f and item["accepted"]:
+                    item["accepted"], item["reason"] = False, "field changed too much overall"
+
+    corrected = {
+        "question": fields["question"],
+        "answer_options": {k: fields[k] for k in entry["answer_options"]},
+    }
+    return corrected, log
+
+
+# ── Files ─────────────────────────────────────────────────────────────────────
+
+def _load_json(path: str, default):
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    return default
+
+
+def _save_json(path: str, obj) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=2, ensure_ascii=False)
         f.write("\n")
 
-    return changed
+
+def _print_log(path: str, entry: dict, log: list[dict]) -> None:
+    print(f"\n[{os.path.basename(path)}] case {entry.get('case_index')} question_id={entry['question_id']}")
+    for item in log:
+        mark = "✓" if item["accepted"] else f"✗ ({item['reason']})"
+        print(f"  {mark} [{item.get('field')}] {item.get('find')!r} -> {item.get('replace')!r}")
 
 
 INPUT_DIR = "./reader_studies/dermatology/manifests"
 BACKUP_DIR = "./reader_studies/dermatology/backups/manifests"
-GROUP = "group_01"  # e.g. "group_01", or None to process all groups
+GROUP = None  # e.g. "group_01", or None to process all groups
 
 
 def main():
@@ -126,7 +183,7 @@ def main():
     )
     parser.add_argument(
         "--backup-dir", default=BACKUP_DIR,
-        help="Directory to write backups before editing (default: ./reader_studies/dermatology/backups/manifests)",
+        help=f"Directory to write backups before editing (default: {BACKUP_DIR})",
     )
     parser.add_argument(
         "--no-backup", action="store_true",
@@ -134,15 +191,15 @@ def main():
     )
     parser.add_argument(
         "--dry-run", action="store_true",
-        help="Print proposed changes without writing any files",
+        help="Print proposed changes without writing any files (replies are still cached)",
     )
     parser.add_argument(
         "--group", type=str, default=GROUP,
         help="Process a single group only, e.g. --group group_01",
     )
+    parser.add_argument("--model", default=MODEL, help=f"OpenAI model (default: {MODEL})")
+    parser.add_argument("--max-workers", type=int, default=MAX_WORKERS)
     args = parser.parse_args()
-
-    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
     pattern = (
         os.path.join(args.input_dir, args.group, f"{args.group}.json")
@@ -156,16 +213,78 @@ def main():
 
     backup_dir = None if args.no_backup or args.dry_run else args.backup_dir
     mode = "DRY RUN" if args.dry_run else "LIVE"
-    print(f"[{mode}] Processing {len(files)} file(s)...")
+    groups = {path: _load_json(path, []) for path in files}
+    n_cases = sum(len(cases) for cases in groups.values())
 
-    total_changed = 0
-    for path in files:
-        print(f"  {path} ...", end=" ", flush=True)
-        changed = process_file(client, path, args.dry_run, backup_dir)
-        print(f"{changed} change(s)")
+    # ── Ask the model (cached) ───────────────────────────────────────────────
+    cache_path = os.path.join(args.input_dir, "spelling_cache.json")
+    cache: dict[str, list[dict]] = _load_json(cache_path, {})
+    cache_lock = threading.Lock()
+    todo = {
+        _cache_key(e, args.model): e
+        for cases in groups.values() for e in cases
+        if _cache_key(e, args.model) not in cache
+    }
+    print(f"[{mode}] {len(files)} file(s), {n_cases} cases; {n_cases - len(todo)} cached, "
+          f"{len(todo)} to request from {args.model}")
+
+    failed = 0
+    if todo:
+        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        with ThreadPoolExecutor(max_workers=args.max_workers) as pool:
+            futures = {pool.submit(request_edits, client, e, args.model): k for k, e in todo.items()}
+            for fut in tqdm(as_completed(futures), total=len(futures), desc="Checking spelling"):
+                key = futures[fut]
+                try:
+                    edits = fut.result()
+                except Exception as exc:
+                    failed += 1
+                    print(f"\n  FAILED question_id={todo[key]['question_id']}: {exc}")
+                    continue
+                with cache_lock:
+                    cache[key] = edits
+                    _save_json(cache_path, cache)  # save as we go: an interrupted run loses nothing
+
+    # ── Apply ────────────────────────────────────────────────────────────────
+    total_changed = total_rejected = 0
+    full_log = _load_json(os.path.join(args.input_dir, "spelling_edits_log.json"), {})
+    for path, cases in groups.items():
+        changed = 0
+        for entry in cases:
+            edits = cache.get(_cache_key(entry, args.model))
+            if not edits:
+                continue
+            corrected, log = apply_edits(entry, edits)
+            _print_log(path, entry, log)
+            total_rejected += sum(not item["accepted"] for item in log)
+            if corrected["question"] != entry["question"] or corrected["answer_options"] != entry["answer_options"]:
+                changed += 1
+                if not args.dry_run:
+                    full_log[entry["question_id"]] = {
+                        "file": os.path.relpath(path), "case_index": entry.get("case_index"),
+                        "question_before": entry["question"], "answer_options_before": entry["answer_options"],
+                        "edits": log,
+                    }
+                    entry["question"] = corrected["question"]
+                    entry["answer_options"] = corrected["answer_options"]
+
+        if not args.dry_run and changed > 0:
+            if backup_dir:
+                backup_path = os.path.join(backup_dir, os.path.relpath(path))
+                os.makedirs(os.path.dirname(backup_path), exist_ok=True)
+                if not os.path.exists(backup_path):  # never overwrite the true original
+                    shutil.copy2(path, backup_path)
+            _save_json(path, cases)
         total_changed += changed
 
-    print(f"\nDone. {total_changed} question(s) modified across {len(files)} file(s).")
+    if not args.dry_run and total_changed:
+        _save_json(os.path.join(args.input_dir, "spelling_edits_log.json"), full_log)
+
+    verb = "would be modified" if args.dry_run else "modified"
+    print(f"\nDone. {total_changed} question(s) {verb} across {len(files)} file(s); "
+          f"{total_rejected} edit(s) rejected by the guards.")
+    if failed:
+        print(f"  {failed} request(s) failed — re-run to retry them (successful replies are cached).")
     if not args.dry_run and backup_dir and total_changed > 0:
         print(f"Backups written to: {backup_dir}")
 

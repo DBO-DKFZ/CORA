@@ -1,9 +1,11 @@
 """
 Add highlights to reader study JSON files produced by prepare_reader_study.py.
 
-Reads group_*.json from INPUT_DIR, asks an LLM to identify verbatim sentences in
-each source that are relevant to the AI answer, wraps them in tags, and
-writes the updated files to OUTPUT_DIR.
+Reads group_*.json from INPUT_DIR, asks an LLM which sentences in each source are
+relevant to the question stem and its answer options, wraps them in tags, and
+writes the updated files to OUTPUT_DIR. The LLM never sees the correct answer or
+the AI's chosen answer, so highlights mark relevance to the question, not support
+for the AI -- which is what readers are asked to judge.
 
 Fixes vs previous version:
   - Spans collected first, applied right-to-left to avoid offset drift
@@ -72,7 +74,8 @@ Your task: identify numbered units to EXCLUDE — units that are CLEARLY IRRELEV
 When uncertain, err toward keeping.
 
 Return ONLY a comma-separated list of unit numbers to exclude, e.g.: 4, 7, 12
-No other text, no explanations.
+If nothing should be excluded, return exactly: none
+No other text, no explanations, no reasoning.
 """.strip()
 
 
@@ -118,11 +121,17 @@ def highlight_keyword(cleaned_text: str, question: str, answer_options: dict[str
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _split_into_units(text: str) -> list[str]:
-    """Split source text into sentences / discrete items for numbered presentation."""
+    """Split source text into sentences / discrete items for numbered presentation.
+
+    Figure lines and HTML table lines are left out: under the "exclude" strategy
+    every unit the LLM doesn't reject gets highlighted, which would paint whole
+    images and tables, and the sentence split below cuts table HTML at any ". "
+    inside a cell, so a mark could land between <td> tags and break the table.
+    """
     units: list[str] = []
     for line in text.splitlines():
         stripped = line.strip()
-        if not stripped:
+        if not stripped or _NON_TEXT_LINE_RE.match(stripped):
             continue
         if _BLOCK_MARKER_RE.match(stripped):
             units.append(stripped)
@@ -141,10 +150,15 @@ def make_client(provider: str, local_base_url: str) -> OpenAI:
             api_key=os.getenv("TOGETHER_API_KEY"),
             base_url="https://api.together.xyz/v1",
         )
+    elif provider == "fireworks":
+        return OpenAI(
+            api_key=os.getenv("FIREWORKS_API_KEY"),
+            base_url="https://api.fireworks.ai/inference/v1",
+        )
     elif provider == "local":
         return OpenAI(base_url=local_base_url, api_key="none")
     else:
-        raise ValueError(f"Unknown provider {provider!r}. Use 'openai', 'together', or 'local'.")
+        raise ValueError(f"Unknown provider {provider!r}. Use 'openai', 'together', 'fireworks', or 'local'.")
 
 
 def highlight_one(
@@ -156,6 +170,7 @@ def highlight_one(
     provider: str = PROVIDER,
     model: str = MODEL,
     strategy: str = LLM_STRATEGY,
+    max_tokens: int | None = None,
 ) -> tuple[str, list[str] | None]:
     units = _split_into_units(cleaned_text)
     if not units:
@@ -167,6 +182,8 @@ def highlight_one(
         if (provider == "openai" and model in ("gpt-5", "gpt-5-mini"))
         else {"temperature": 0}
     )
+    if max_tokens is not None:
+        extra["max_tokens"] = max_tokens
 
     def _call(system: str, user: str) -> str | None:
         for attempt in range(3):
@@ -176,7 +193,14 @@ def highlight_one(
                     messages=[{"role": "system", "content": system},
                                {"role": "user",   "content": user}],
                 )
-                return response.choices[0].message.content.strip()
+                content = response.choices[0].message.content
+                # A reasoning model can burn the whole budget on hidden reasoning
+                # and return finish_reason="length" with no visible content, or
+                # (seen with minimax-m3) finish_reason="stop" with content still
+                # None -- both are worth a bigger budget / retry, not a crash.
+                if not content:
+                    raise ValueError(f"empty reply (finish_reason={response.choices[0].finish_reason})")
+                return content.strip()
             except Exception as e:
                 wait = 2 ** attempt
                 print(f"\n  API error (attempt {attempt + 1}): {e} — retrying in {wait}s")
@@ -227,6 +251,7 @@ def get_highlights(
     model: str,
     mode: str,
     llm_strategy: str = LLM_STRATEGY,
+    max_tokens: int | None = None,
 ) -> tuple[str, list[str] | None]:
     """Dispatch to keyword, LLM, or union of both highlight strategies."""
     quotes: list[str] = []
@@ -236,7 +261,7 @@ def get_highlights(
 
     if mode in ("llm", "both"):
         _, llm_quotes = highlight_one(client, cache_key, question, answer_options,
-                                      cleaned_text, provider, model, llm_strategy)
+                                      cleaned_text, provider, model, llm_strategy, max_tokens)
         if llm_quotes is None:
             return cache_key, None
         quotes.extend(llm_quotes)
@@ -255,6 +280,10 @@ _ANNOTATION_TAGS: dict[str, tuple[str, str]] = {
 
 # Matches markdown block-level prefixes: list items (-, *, 1.) or headings (##)
 _BLOCK_MARKER_RE = re.compile(r'^(\s*(?:-|\*|\d+\.)\s+|#+\s+)')
+
+# Lines that aren't prose: a markdown image, or an HTML table (MinerU writes each
+# table on one line; the row/cell tags cover any that wrap).
+_NON_TEXT_LINE_RE = re.compile(r'^(?:!\[[^\]]*\]\([^)]*\)|</?(?:table|thead|tbody|tr|td|th)\b)', re.I)
 
 
 def _wrap(text: str, start: int, end: int) -> str:
@@ -416,6 +445,7 @@ def main() -> None:
     max_workers     = cfg.get("max_workers",     MAX_WORKERS)
     highlight_mode  = cfg.get("highlight_mode",  HIGHLIGHT_MODE)
     llm_strategy    = cfg.get("llm_strategy",    LLM_STRATEGY)
+    max_tokens      = cfg.get("max_tokens",      None)
 
     group_files = sorted(input_dir.glob("group_*/group_*.json"))
     if args.group:
@@ -470,7 +500,7 @@ def main() -> None:
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = {
-            pool.submit(get_highlights, client, key, q, opts, t, provider, model, highlight_mode, llm_strategy): key
+            pool.submit(get_highlights, client, key, q, opts, t, provider, model, highlight_mode, llm_strategy, max_tokens): key
             for key, (q, opts, t) in highlight_tasks.items()
         }
         for future in tqdm(as_completed(futures), total=len(futures), desc="Highlighting spans"):

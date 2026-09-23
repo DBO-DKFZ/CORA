@@ -346,6 +346,20 @@ def create_group_form(group_file: Path, url_map: dict[str, str]) -> str:
 
 
 def main():
+    global INPUT_DIR, URL_MAP, GROUPS_TO_CREATE
+    import argparse
+    ap = argparse.ArgumentParser(description="Create Jotform reader-study surveys.")
+    ap.add_argument("--input-dir", type=Path, default=None,
+                    help=f"Materials root with group_XX/ subdirs and file_urls.json (default: {INPUT_DIR})")
+    ap.add_argument("--groups", nargs="+", default=None,
+                    help=f"Only create these forms (default: {GROUPS_TO_CREATE or 'all'}; with --input-dir: all)")
+    args = ap.parse_args()
+    if args.input_dir is not None:
+        INPUT_DIR, GROUPS_TO_CREATE = args.input_dir, None
+        URL_MAP = INPUT_DIR / "file_urls.json"
+    if args.groups:
+        GROUPS_TO_CREATE = args.groups
+
     url_map = load_url_map()
     print(f"Loaded {len(url_map)} source URLs from {URL_MAP}")
 

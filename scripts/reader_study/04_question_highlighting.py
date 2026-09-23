@@ -1,11 +1,11 @@
 """
 Highlight key clinical phrases within question stems in reader study JSON files.
 
-Reads group_*.json from INPUT_DIR, asks an LLM to return the question text
-with annotation tags already inserted, and writes the updated files to OUTPUT_DIR.
+Reads group_*.json from INPUT_DIR, asks an LLM which phrases in each question stem
+to mark, inserts the annotation tags itself (so the stem text can't change), and
+writes the updated files back in place (or to --output-dir).
 """
 
-import difflib
 import json
 import os
 import re
@@ -21,7 +21,6 @@ load_dotenv()
 
 # ── Parameters ────────────────────────────────────────────────────────────────
 INPUT_DIR  = Path("./reader_studies/dermatology/materials/en")
-OUTPUT_DIR = Path("./reader_studies/dermatology/materials/en")
 
 MAX_WORKERS      = 8
 ANNOTATION_STYLE = "bold"   # "highlight", "underline", "color", or "bold"
@@ -51,14 +50,36 @@ def make_client(provider: str, local_base_url: str) -> OpenAI:
         raise ValueError(f"Unknown provider {provider!r}. Use 'openai', 'together', or 'local'.")
 
 
-_SYSTEM_PROMPT = (
-    "You are a text annotator. Your only job is to add HTML tags to the text the user gives you. "
-    "Never answer, rewrite, summarise, or interpret the text. "
-    "Return the exact input with only HTML tags inserted."
-)
+_SYSTEM_PROMPT = """\
+You pick the important clinical keywords in an exam question so they can be shown in bold.
 
-def _strip_tags(text: str) -> str:
-    return re.sub(r"<[^>]+>", "", text)
+Return ONLY JSON: {"phrases": ["<phrase>", ...]}
+- Copy each phrase exactly as it appears in the text (same spelling, case, and punctuation).
+- Pick the key clinical findings, history, exam signs, test results, and the actual question being asked.
+- Keep phrases short (usually 1-5 words); list them in the order they appear.
+- Never answer, rewrite, summarise, or interpret the question."""
+
+
+def wrap_phrases(question: str, phrases: list, open_tag: str, close_tag: str) -> tuple[str, list[str]]:
+    """Wrap the first free occurrence of each phrase. Returns (annotated, phrases not found).
+    Only tags are ever inserted, so the question text itself cannot change."""
+    spans: list[tuple[int, int]] = []
+    missing: list[str] = []
+    for ph in phrases:
+        if not isinstance(ph, str) or not ph.strip():
+            continue
+        ph = ph.strip()
+        start = question.find(ph)
+        while start >= 0 and any(start < e and start + len(ph) > s for s, e in spans):
+            start = question.find(ph, start + 1)  # overlaps an earlier phrase: try the next occurrence
+        if start < 0:
+            missing.append(ph)
+        else:
+            spans.append((start, start + len(ph)))
+    out = question
+    for s, e in sorted(spans, reverse=True):  # right to left keeps earlier offsets valid
+        out = f"{out[:s]}{open_tag}{out[s:e]}{close_tag}{out[e:]}"
+    return out, missing
 
 
 # ── LLM call ──────────────────────────────────────────────────────────────────
@@ -69,36 +90,36 @@ def _highlight_question(
     provider: str,
     style: str,
 ) -> str | None:
+    """Ask for the phrases only and insert the tags here: an earlier version had the
+    model return the whole annotated question, and gpt-5.4 kept rewording stems."""
     open_tag, close_tag = _ANNOTATION_TAGS[style]
     extra = (
         {"reasoning_effort": "low"}
         if (provider == "openai" and model in ("gpt-5", "gpt-5-mini", "gpt-5.5"))
         else {"temperature": 0}
     )
-    user_content = (
-        f"{question}\n\n"
-        f"Bold the important clinical keywords using HTML tags. "
-        f"Wrap each keyword with {open_tag} and {close_tag}. "
-        f"Do not use markdown (**). Return only the full annotated text, nothing else."
-    )
 
     for attempt in range(3):
         try:
             response = client.chat.completions.create(
                 model=model,
+                response_format={"type": "json_object"},
                 messages=[
                     {"role": "system", "content": _SYSTEM_PROMPT},
-                    {"role": "user",   "content": user_content},
+                    {"role": "user",   "content": question},
                 ],
                 **extra,
             )
-            result = response.choices[0].message.content.strip()
-            stripped = _strip_tags(result)
-            similarity = difflib.SequenceMatcher(None, stripped, question, autojunk=False).ratio()
-            if similarity < 0.90:
-                print(f"\n  Validation failed (similarity={similarity:.2f}) — retrying")
+            phrases = json.loads(response.choices[0].message.content).get("phrases", [])
+            if not isinstance(phrases, list) or not phrases:
+                print(f"\n  No phrases returned — retrying")
                 continue
-            return result
+            annotated, missing = wrap_phrases(question, phrases, open_tag, close_tag)
+            if missing:
+                print(f"\n  {len(missing)}/{len(phrases)} phrase(s) not found verbatim, skipped: {missing[:3]}")
+            if annotated == question:
+                continue
+            return annotated
         except Exception as e:
             wait = 2 ** attempt
             print(f"\n  API error (attempt {attempt + 1}): {e} — retrying in {wait}s")
@@ -118,34 +139,46 @@ def process_question(
     return question_id, _highlight_question(client, question, model, provider, style)
 
 
+def _already_annotated(path: Path, open_tag: str) -> bool:
+    with open(path, encoding="utf-8") as f:
+        return any(open_tag in case["question"] for case in json.load(f))
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 def main() -> None:
     import argparse
     parser = argparse.ArgumentParser()
+    parser.add_argument("--input-dir", type=Path, default=INPUT_DIR, help=f"default: {INPUT_DIR}")
+    parser.add_argument("--output-dir", type=Path, default=None, help="default: same as --input-dir (in place)")
     parser.add_argument("--group", default=None, help="Only process this group (e.g. group_01)")
-    parser.add_argument("--force", action="store_true", help="Overwrite existing output files")
+    parser.add_argument("--force", action="store_true", help="Re-annotate even if already annotated")
     args = parser.parse_args()
+    input_dir  = args.input_dir
+    output_dir = args.output_dir or args.input_dir
 
-    group_files = sorted(INPUT_DIR.glob("group_*/group_*.json"))
+    group_files = sorted(input_dir.glob("group_*/group_*.json"))
     if args.group:
         group_files = [p for p in group_files if p.parent.name == args.group]
     if not group_files:
-        print(f"No group_*/group_*.json files found in {INPUT_DIR}")
+        print(f"No group_*/group_*.json files found in {input_dir}")
         return
 
-    print(f"Found {len(group_files)} group file(s) in {INPUT_DIR}")
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"Found {len(group_files)} group file(s) in {input_dir}")
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     client      = make_client(PROVIDER, LOCAL_BASE_URL)
     open_tag, _ = _ANNOTATION_TAGS[ANNOTATION_STYLE]
     total_written = 0
 
     for path in group_files:
-        out_dir  = OUTPUT_DIR / path.parent.name
+        out_dir  = output_dir / path.parent.name
         out_path = out_dir / path.name
 
-        if out_path.exists() and not args.force:
-            print(f"  Skipping {path.name} (output already exists — use --force to overwrite)")
+        # Output usually IS the input (in place), so existence alone can't mean
+        # "done" -- check for the annotation tag instead, which also stops a
+        # re-run from double-annotating.
+        if out_path.exists() and not args.force and _already_annotated(out_path, open_tag):
+            print(f"  Skipping {path.name} (already annotated — use --force to redo)")
             continue
 
         with open(path, encoding="utf-8") as f:
@@ -182,7 +215,7 @@ def main() -> None:
         print(f"  Wrote {out_path}  [{marks} phrases marked across {len(cases)} questions]")
         total_written += 1
 
-    print(f"\nDone. Wrote {total_written} file(s) → {OUTPUT_DIR}/  [style={ANNOTATION_STYLE}]")
+    print(f"\nDone. Wrote {total_written} file(s) → {output_dir}/  [style={ANNOTATION_STYLE}]")
 
 
 if __name__ == "__main__":
