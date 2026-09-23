@@ -116,6 +116,21 @@ category_merge_map: {}
 
 clean_sources: true     # false → skip LLM cleaning and write raw source texts
 
+# --- Figures and tables ---
+# Swap figures/tables for placeholders during cleaning and restore them after, so
+# 05_render_docs.py can embed the real image (resolved by hash under corpus_root).
+# MinerU's <details> transcriptions are dropped when the image resolves; icons
+# under min_figure_px are dropped. The dermatology study ran without this.
+keep_figures: true
+corpus_root: ./Data
+min_figure_px: 100
+# Sources that are mostly figures read as picture pages with dangling legends.
+# 9 drops only the one 20-figure source (early gastric cancer endoscopy, ~9 pages
+# of stacked panels); the 5-9 figure sources (HCC MRI, LA classification, Barrett's
+# Prague C&M) were reviewed as rendered PDFs and read fine. Max in the
+# ranked_choice pool is 6, so nothing is dropped there.
+max_figures_per_source: 9
+
 # --- Model ---
 provider: fireworks      # together | openai | local
 model: "accounts/fireworks/models/minimax-m3"
@@ -138,7 +153,7 @@ cleaning_system_prompt: |
   - KEEP all markdown headers (## and ###) — they are essential for navigation. If the text has no headers but contains clearly distinct sections, add appropriate ## or ### headers to label them.
   - KEEP bullet lists (- item) and numbered lists for enumerated content such as symptoms, signs, or treatment steps
   - KEEP **bold** for key medical terms, drug names, and diagnoses
-  - Remove all inline image references (![...](...)  lines) and their captions
+  - KEEP figure and table captions (e.g. "Figure 3. ...", "Table 2 ...")
   - Remove all citation/reference markers ([1], [2], (Table 5-3), (Fig. 12), etc.)
   - Fix spacing: one blank line between paragraphs, no trailing spaces
   - Do NOT add new medical information or change existing content

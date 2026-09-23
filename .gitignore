@@ -232,7 +232,7 @@ results/*
 !results/dermatology/question_categories_cleaned.csv
 !results/dermatology/question_categories_pubmed_cleaned.csv
 fairness
-reader_studies/*/manifests/
+reader_studies/*/manifests*/
 reader_studies/*/materials/
 reader_studies/*/backups/
 pubmed_derma

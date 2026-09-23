@@ -95,8 +95,10 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   li::marker { color: #888; }
   p { margin: 0.75em 0; }
   hr { display: none; }
-  /* keep a wide figure inside the page box and off a page break */
-  img { max-width: 100%; height: auto; display: block; margin: 0.6em auto;
+  /* keep a wide figure inside the page box and off a page break; cap its height
+     so a tall figure can't take over a whole page of the source */
+  img { max-width: 100%; max-height: 110mm; width: auto; height: auto; object-fit: contain;
+        display: block; margin: 0.6em auto;
         break-inside: avoid; page-break-inside: avoid; }
   table { width: 100%; border-collapse: collapse; font-size: 10px; overflow-wrap: break-word; }
   th, td { border: 1px solid #ccc; padding: 2px 3px; text-align: left; vertical-align: top; }

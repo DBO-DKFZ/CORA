@@ -22,6 +22,7 @@ import json
 import os
 import re
 import random
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -30,7 +31,11 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 from openai import OpenAI
+from PIL import Image
 from tqdm import tqdm
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mermaid_to_text import ParseError, mermaid_to_text  # noqa: E402
 
 load_dotenv()
 
@@ -66,6 +71,10 @@ class Config:
     guideline_report_csv: str | None     # when set, report what fraction of sampled questions are guideline-sourced
     category_first: bool  # when True, category ratio is the outer constraint and question_type is inner
     exclude_ids_from: list[str]          # glob patterns for JSON files whose question_ids to exclude from sampling
+    keep_figures: bool                   # carry figures/tables through cleaning for 05_render_docs.py to embed
+    corpus_root: Path                    # where MinerU vlm/images/ folders live (figure lookup by hash)
+    min_figure_px: int                   # figures smaller than this on either side are icons and get dropped
+    max_figures_per_source: int | None   # exclude questions citing a source with more figures than this
 
     @classmethod
     def from_yaml(cls, path: str) -> "Config":
@@ -99,6 +108,10 @@ class Config:
             guideline_report_csv=cfg.get("guideline_report_csv", None),
             category_first=cfg.get("category_first", False),
             exclude_ids_from=cfg.get("exclude_ids_from", []),
+            keep_figures=cfg.get("keep_figures", False),
+            corpus_root=Path(cfg.get("corpus_root", "./Data")),
+            min_figure_px=cfg.get("min_figure_px", 100),
+            max_figures_per_source=cfg.get("max_figures_per_source", None),
         )
 
 
@@ -743,6 +756,126 @@ class StratifiedSampler:
         return counts
 
 
+# ── Figures and tables ────────────────────────────────────────────────────────
+
+# MinerU writes each figure as "![alt](images/<sha>.jpg)", usually followed by a
+# <details><summary>TYPE</summary>...</details> block holding its own transcription:
+# mermaid for a flowchart, a markdown table for a line chart, extracted labels for
+# text_image, or a generic auto-caption for natural_image.
+_FIGURE_RE = re.compile(
+    r'!\[([^\]]*)\]\(([^)]*)\)'
+    r'(?:\s*<details>\s*<summary>([^<]*)</summary>(.*?)</details>)?',
+    re.DOTALL,
+)
+_TABLE_RE = re.compile(r'<table\b.*?</table>', re.DOTALL | re.IGNORECASE)
+_MERMAID_RE = re.compile(r'```mermaid\n(.*?)```', re.DOTALL)
+_PLACEHOLDER_RE = re.compile(r'\[\[(?:FIG|TABLE)_\d+\]\]')
+_FIGURE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+FIGURE_PROMPT_SUFFIX = """
+The text contains placeholder tokens such as [[FIG_1]] and [[TABLE_1]]. Each one stands for a figure or table that will be inserted later.
+- Copy every placeholder exactly as written, on its own line, in its original position
+- Do NOT remove, edit, merge, reorder, or invent placeholders
+- Keep figure and table captions (e.g. "Figure 3. ...", "Table 2 ...") next to their placeholder"""
+
+
+class FigureHandler:
+    """Swaps figures and tables for placeholder tokens before LLM cleaning and puts
+    them back after, so the cleaner can neither drop them nor mistype a 64-char
+    image hash. A figure that resolves to a real image under corpus_root is kept as
+    "![](images/<sha>.jpg)" for 05_render_docs.py to embed, and its <details>
+    transcription is dropped (the image is the faithful source). Figures that don't
+    resolve fall back to their transcription where one is usable; icons below
+    min_px are dropped outright. Tables are passed through verbatim.
+    """
+
+    def __init__(self, corpus_root: Path, min_px: int):
+        self.min_px = min_px
+        self.index = {
+            p.name: p for p in corpus_root.glob("*/**/vlm/images/*")
+            if p.suffix.lower() in _FIGURE_EXTS
+        }
+        self._size_cache: dict[str, tuple[int, int]] = {}
+        self.stats = {"figures": 0, "icons": 0, "unresolved": 0, "transcribed": 0, "tables": 0}
+        print(f"  Indexed {len(self.index)} corpus figures under {corpus_root}")
+
+    def _kind(self, src: str) -> str:
+        """'figure', 'icon', or 'unresolved'."""
+        name = Path(src).name
+        path = self.index.get(name)
+        if path is None:
+            return "unresolved"
+        if name not in self._size_cache:
+            with Image.open(path) as im:
+                self._size_cache[name] = im.size
+        w, h = self._size_cache[name]
+        return "figure" if min(w, h) >= self.min_px else "icon"
+
+    def count_figures(self, text: str) -> int:
+        return sum(1 for m in _FIGURE_RE.finditer(text) if self._kind(m.group(2)) == "figure")
+
+    @staticmethod
+    def _transcription(summary: str | None, body: str | None) -> str:
+        """Text stand-in for a figure whose image can't be found. Only flowcharts and
+        charts carry real content; natural_image/text_image captions are dropped."""
+        summary = (summary or "").strip()
+        body = (body or "").strip()
+        if summary == "flowchart":
+            m = _MERMAID_RE.search(body)
+            if m:
+                try:
+                    return mermaid_to_text(m.group(1))
+                except ParseError:
+                    return ""
+            return ""
+        if summary in ("natural_image", "text_image") or not body:
+            return ""
+        return body
+
+    def mask(self, text: str) -> tuple[str, dict[str, str]]:
+        """Return (masked_text, {token: original}). Safe to call from one thread only."""
+        placeholders: dict[str, str] = {}
+
+        def _token(prefix: str, content: str) -> str:
+            tok = f"[[{prefix}_{len(placeholders) + 1}]]"
+            placeholders[tok] = content
+            return f"\n\n{tok}\n\n"
+
+        def _figure(m: re.Match) -> str:
+            _alt, src, summary, body = m.groups()
+            kind = self._kind(src)
+            if kind == "icon":
+                self.stats["icons"] += 1
+                return ""
+            if kind == "figure":
+                self.stats["figures"] += 1
+                return _token("FIG", f"![](images/{Path(src).name})")
+            self.stats["unresolved"] += 1
+            fallback = self._transcription(summary, body)
+            if not fallback:
+                return ""
+            self.stats["transcribed"] += 1
+            return _token("FIG", fallback)
+
+        def _table(m: re.Match) -> str:
+            self.stats["tables"] += 1
+            return _token("TABLE", m.group(0))
+
+        masked = _FIGURE_RE.sub(_figure, text)
+        masked = _TABLE_RE.sub(_table, masked)
+        return re.sub(r'\n{3,}', '\n\n', masked).strip(), placeholders
+
+    @staticmethod
+    def restore(text: str, placeholders: dict[str, str]) -> str | None:
+        """Put originals back. None if the cleaner dropped, duplicated, or invented a token."""
+        found = _PLACEHOLDER_RE.findall(text)
+        if sorted(found) != sorted(placeholders):
+            return None
+        for tok, content in placeholders.items():
+            text = text.replace(tok, content)
+        return text
+
+
 # ── Source cleaning ───────────────────────────────────────────────────────────
 
 class SourceCleaner:
@@ -753,11 +886,13 @@ class SourceCleaner:
         local_base_url: str,
         system_prompt: str,
         max_workers: int,
+        figure_handler: FigureHandler | None = None,
     ):
         self.provider = provider
         self.model = model
-        self.system_prompt = system_prompt
+        self.system_prompt = system_prompt + (FIGURE_PROMPT_SUFFIX if figure_handler else "")
         self.max_workers = max_workers
+        self.figure_handler = figure_handler
         self.client = self._make_client(local_base_url)
 
     def _make_client(self, local_base_url: str) -> OpenAI:
@@ -778,17 +913,25 @@ class SourceCleaner:
         """Clean all unique source texts in parallel; returns a cache keyed by SHA-256 text hash."""
         print(f"  Cleaning with {self.provider}/{self.model} ({self.max_workers} workers) ...")
         cache: dict[str, str] = {}
+        # Mask up front on this thread: FigureHandler keeps shared stats and a size cache.
+        masked = {
+            key: self.figure_handler.mask(raw) if self.figure_handler else (raw, {})
+            for key, raw in unique_texts.items()
+        }
         with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
             futures = {
-                pool.submit(self._clean_one, key, raw, (key_to_question_ids or {}).get(key, [])): key
-                for key, raw in unique_texts.items()
+                pool.submit(self._clean_one, key, text, (key_to_question_ids or {}).get(key, []), placeholders): key
+                for key, (text, placeholders) in masked.items()
             }
             for future in tqdm(as_completed(futures), total=len(futures), desc="Cleaning sources"):
                 key, cleaned = future.result()
                 cache[key] = cleaned
         return cache
 
-    def _clean_one(self, cache_key: str, raw_text: str, question_ids: list[str]) -> tuple[str, str]:
+    def _clean_one(self, cache_key: str, raw_text: str, question_ids: list[str],
+                   placeholders: dict[str, str] | None = None) -> tuple[str, str]:
+        """raw_text is already masked when placeholders is non-empty."""
+        placeholders = placeholders or {}
         extra = {}
         if self.provider == "openai" and self.model in ("gpt-5", "gpt-5-mini"):
             extra["reasoning_effort"] = "minimal"
@@ -805,14 +948,20 @@ class SourceCleaner:
                         {"role": "user", "content": raw_text},
                     ],
                 )
-                return cache_key, response.choices[0].message.content.strip()
+                cleaned = response.choices[0].message.content.strip()
+                restored = FigureHandler.restore(cleaned, placeholders)
+                if restored is not None:
+                    return cache_key, restored
+                print(f"\n  Placeholder mismatch (attempt {attempt + 1}): expected {sorted(placeholders)}, "
+                      f"got {sorted(_PLACEHOLDER_RE.findall(cleaned))} — retrying. question_ids={question_ids}")
             except Exception as e:
                 wait = 2 ** attempt
                 print(f"\n  API error (attempt {attempt + 1}): {e} — retrying in {wait}s")
                 time.sleep(wait)
 
         print(f"\n  WARNING: all retries failed — returning raw text. question_ids={question_ids} cache_key={cache_key}")
-        return cache_key, raw_text  # fall back to raw on repeated failure
+        # fall back to raw on repeated failure (figures still resolved, <details> still dropped)
+        return cache_key, FigureHandler.restore(raw_text, placeholders)
 
 
 # ── Module-level helpers ──────────────────────────────────────────────────────
@@ -822,6 +971,22 @@ def parse_doc_ids(used_sources: str) -> list[int]:
     # sometimes drop them, more often when citing a single document -- match
     # both "[Document ID N]" and bare "Document ID N".
     return [int(x) for x in re.findall(r'\[?Document(?:\s+ID)?\s+(\d+)\]?', used_sources or "")]
+
+
+def _check_figures(cache: dict[str, str], handler: FigureHandler) -> None:
+    """Fail loudly if any cleaned source still carries MinerU figure debris or
+    points at an image 05_render_docs.py won't be able to embed."""
+    problems = []
+    for key, text in cache.items():
+        for pattern, what in ((r'<details>', "<details> block"), (r'```mermaid', "mermaid code"),
+                              (_PLACEHOLDER_RE.pattern, "unrestored placeholder")):
+            if re.search(pattern, text):
+                problems.append(f"{key[:12]}: {what}")
+        for m in _FIGURE_RE.finditer(text):
+            if handler._kind(m.group(2)) != "figure":
+                problems.append(f"{key[:12]}: unresolvable image {m.group(2)}")
+    if problems:
+        raise RuntimeError("Figure check failed:\n  " + "\n  ".join(problems))
 
 
 def text_cache_key(text: str) -> str:
@@ -949,6 +1114,18 @@ def main():
         data.rows = [r for r in data.rows if r["question_id"] not in excluded_ids]
         print(f"  Excluded {before - len(data.rows)} questions already used in {cfg.exclude_ids_from} ({len(data.rows)} remaining)")
 
+    figure_handler: FigureHandler | None = None
+    if cfg.keep_figures or cfg.max_figures_per_source is not None:
+        figure_handler = FigureHandler(cfg.corpus_root, cfg.min_figure_px)
+
+    if cfg.max_figures_per_source is not None:
+        def _max_figures(row: dict) -> int:
+            docs = json.loads(row["retrieved_documents"])
+            return max(figure_handler.count_figures(str(docs[i - 1])) for i in parse_doc_ids(row["used_sources"]))
+        before = len(data.rows)
+        data.rows = [r for r in data.rows if _max_figures(r) <= cfg.max_figures_per_source]
+        print(f"  Excluded {before - len(data.rows)} questions citing a source with >{cfg.max_figures_per_source} figures ({len(data.rows)} remaining)")
+
     priority_ids: set[str] | None = None
     if cfg.difficulty_csv and cfg.priority_difficulties:
         with open(cfg.difficulty_csv, newline="", encoding="utf-8") as f:
@@ -1064,13 +1241,20 @@ def main():
                 key_to_question_ids.setdefault(key, []).append(row["question_id"])
 
     # Clean source texts with LLM (or skip)
+    keep = figure_handler if cfg.keep_figures else None
     if cfg.clean_sources:
         cache = SourceCleaner(
-            cfg.provider, cfg.model, cfg.local_base_url, cfg.system_prompt, cfg.max_workers
+            cfg.provider, cfg.model, cfg.local_base_url, cfg.system_prompt, cfg.max_workers, keep,
         ).clean(unique_texts, key_to_question_ids)
     else:
         print("  Skipping LLM cleaning (clean_sources: false)")
-        cache = {}
+        cache = {key: FigureHandler.restore(*keep.mask(raw)) for key, raw in unique_texts.items()} if keep else {}
+
+    if keep:
+        s = keep.stats
+        print(f"  Figures: {s['figures']} kept, {s['icons']} icons dropped, {s['unresolved']} unresolved "
+              f"({s['transcribed']} kept as text); {s['tables']} tables passed through")
+        _check_figures(cache, keep)
 
     # Write one JSON file per group
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
