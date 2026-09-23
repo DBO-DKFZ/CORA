@@ -15,7 +15,7 @@ when the prompts themselves change.
     # apply the allowlist from a config
     python -m item_generation.pubmed_cases.refilter_scope \
         --input Data/pubmed_cases/gastroenterology/generated/paired_items.jsonl \
-        --config configs/generate_paired_items_gastroenterology.yaml
+        --config configs/item_generation/pubmed_paired_items_gastroenterology.yaml
 """
 
 import argparse

@@ -63,7 +63,7 @@ otherwise be paid for in stage 4.
 ### Running it
 
 ```bash
-item_generation/pubmed_cases/run_pipeline.sh --config configs/generate_paired_items_gastroenterology.yaml
+item_generation/pubmed_cases/run_pipeline.sh --config configs/item_generation/pubmed_paired_items_gastroenterology.yaml
 ```
 
 Useful flags: `--dry-run` (print every command, execute nothing),
@@ -201,7 +201,7 @@ one pass of self-critique rather than a separate blind reverify.
 
 1. Fetch that specialty's case reports (see `pubmed_derma/fetch_pmc_oa_case_reports.py`
    for the pattern) and run the date audit.
-2. Copy `configs/generate_paired_items_gastroenterology.yaml`, changing
+2. Copy `configs/item_generation/pubmed_paired_items_gastroenterology.yaml`, changing
    `specialty`, the input/output paths, and `in_scope_disciplines` to that
    specialty's own owning disciplines.
 3. Run `run_pipeline.sh` against the new config. All four scripts are

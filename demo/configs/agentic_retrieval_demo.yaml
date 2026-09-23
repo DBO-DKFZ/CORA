@@ -1,5 +1,5 @@
 # Demo agentic retrieval — small real corpus (2 real EADV acne guidelines), CPU-friendly models.
-# Same script and same config schema as configs/agentic_retrieval_gaps.yaml.
+# Same script and same config schema as configs/retrieval/agentic_retrieval_dermatology.yaml.
 
 input_json: "demo/questions_demo.json"
 output_dir: "demo/outputs/retrieved_docs_demo/"

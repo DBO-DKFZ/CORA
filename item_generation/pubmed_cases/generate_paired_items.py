@@ -43,7 +43,7 @@ Resumable: source PMCIDs already in the output JSONL are skipped.
 
 Usage:
     python -m item_generation.pubmed_cases.generate_paired_items \
-        --config configs/generate_paired_items_gastroenterology.yaml
+        --config configs/item_generation/pubmed_paired_items_gastroenterology.yaml
 """
 
 import argparse
@@ -91,13 +91,13 @@ STEP 3 - WRITE Q1 (DIAGNOSIS).
   - Correct answer = the condition from segment B2.
   - CRITICAL - the diagnosis must be reachable from the vignette ALONE. In a case report the diagnosis is usually established BY the segment B1 investigation, so keying Q1 to it can make the question circular: the reader is asked for an answer that only the test in Q2 could produce. Before keying this question, check that segment A already contains findings that point to this condition ahead of any confirmatory test. If it does not - if the vignette says the workup failed to find the cause, or the diagnosis rests on a histological or molecular feature nobody could infer - then this case cannot support a diagnosis question. Say so by returning "diagnosis_item": null rather than writing an unanswerable item.
   - Do not key the answer to a feature that is itself a finding of the B1 investigation (an endoscopic appearance, a biopsy pattern, a specific receptor result).
-  - Four distractors: real conditions a {specialty} physician would genuinely consider for this presentation. Prefer the differential the case report itself discusses; otherwise construct condition-matched alternatives (same organ system, similar acuity, plausible for this patient's age and sex).
+  - Four distractors: real conditions a {specialty} physician would genuinely consider for this presentation. Prefer the differential the case report itself discusses; otherwise construct condition-matched alternatives (same organ system, similar acuity, plausible for this patient's age and sex). If the correct diagnosis carries a qualifying clause naming its cause, mechanism, or an associated finding ("X secondary to Y", "X with Z"), give every distractor a comparably specific qualifying clause of its own -- a plausible but wrong cause, mechanism or associated finding. A distractor left as the bare condition name while the correct answer carries extra clinical detail gives the answer away by its length alone.
 
 STEP 4 - WRITE Q2 (NEXT INVESTIGATION).
-  - lead_in: "Which is the most appropriate next investigation?"
-  - Correct answer = the investigation from segment B1.
-  - Four distractors: investigations a physician might reasonably order at this point but which would not establish the diagnosis - e.g. a test appropriate for the common alternative explanation, a test that is premature, a test that is excessive for this severity, a test that would come later in the pathway.
-  - Do NOT key this question to a treatment. The answer is a diagnostic step.
+  - lead_in: "Which of the following tests would be helpful to reach a diagnosis?"
+  - Correct answer = the investigation from segment B1, named as a single test or procedure plus AT MOST one modifier (the site, the technique, or its single most important component) -- e.g. "diagnostic paracentesis with cytology", never "diagnostic paracentesis with fluid biochemistry, cell count, cytology, and CA19-9 measurement". Put any further detail about what the test measures or shows in the explanation field, not the option text. A compound list of everything the real test includes is itself a length tell: no invented distractor will ever accumulate that much detail, so the option text must not either, even though the source case mentions it.
+  - Four distractors: investigations a physician might reasonably order at this point but which would not establish the diagnosis - e.g. a test appropriate for the common alternative explanation, a test that is premature, a test that is excessive for this severity, a test that would come later in the pathway. Match the correct investigation's structural complexity: if it names a specific site, technique or accompanying analysis, give each distractor a comparably specific procedure rather than a generic one-word test.
+  - The answer must be a test, imaging study, laboratory panel, or procedure that produces a clinical finding. Do NOT key this question to a treatment, a decision to stop or change a medication, a dechallenge/rechallenge trial, or a clinical scoring or probability-assessment tool (e.g. Naranjo, Wells, Child-Pugh) -- none of those are investigations.
 
 STEP 5 - LABEL AND SELF-CHECK.
   - requires_image: true if either question can only be answered by viewing an actual photograph, radiograph or histology slide because the finding is not described in words; otherwise false.
@@ -105,9 +105,10 @@ STEP 5 - LABEL AND SELF-CHECK.
 
 RULES FOR BOTH QUESTIONS:
   - Exactly 5 options labelled A-E, one unambiguously correct and four plausible.
-  - Keep all five options structurally parallel. No option may be identifiable as correct by being longer, more specific, or differently phrased than the others.
+  - Keep all five options structurally parallel. No option's word count may exceed the shortest option's by more than about 50% -- if that forces the correct answer to be shortened or a distractor lengthened, do that rather than leave the mismatch. No option may be identifiable as correct by being longer, more specific, or differently phrased than the others.
   - Both keyed answers must be verifiable from the case text.
   - The two questions must not be restatements of each other.
+  - explanation is an audit note, not reader-facing copy: one sentence, no more than 25 words. Do not use it as a place to restate the full case.
 
 Output ONLY this JSON object, no markdown and no surrounding text. Every value below is written as <a description in angle brackets>: REPLACE each one with real content from this case. Never return a field still containing a placeholder, an ellipsis, or the description itself, and never flatten the nested objects.
 {{
@@ -122,13 +123,13 @@ Output ONLY this JSON object, no markdown and no surrounding text. Every value b
     "lead_in": "Which is the most likely diagnosis?",
     "options": {{"A": "<a candidate diagnosis>", "B": "<a candidate diagnosis>", "C": "<a candidate diagnosis>", "D": "<a candidate diagnosis>", "E": "<a candidate diagnosis>"}},
     "correct_choice": "A|B|C|D|E",
-    "explanation": "<why this is correct, grounded in the case>"
+    "explanation": "<why this is correct, grounded in the case -- <=25 words>"
   }},
   "investigation_item": {{
-    "lead_in": "Which is the most appropriate next investigation?",
+    "lead_in": "Which of the following tests would be helpful to reach a diagnosis?",
     "options": {{"A": "<a candidate investigation>", "B": "<a candidate investigation>", "C": "<a candidate investigation>", "D": "<a candidate investigation>", "E": "<a candidate investigation>"}},
     "correct_choice": "A|B|C|D|E",
-    "explanation": "<why this is correct, grounded in the case>"
+    "explanation": "<why this is correct, grounded in the case -- <=25 words>"
   }},
   "requires_image": false,
   "low_specificity": false

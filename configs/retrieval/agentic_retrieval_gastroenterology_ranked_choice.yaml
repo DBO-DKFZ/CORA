@@ -1,0 +1,146 @@
+# CORPUS-REDUCTION TEST: keeps only the societies a German/European
+# gastroenterologist would actually be trained on and reach for — EASL
+# (European hepatology reference), UEG (pan-European umbrella, including UEG's
+# own English translations of German AWMF diverticular disease guidelines) and
+# BSG (kept for its breadth even though it is a UK national body, per explicit
+# request rather than the "keep only pan-European societies" alternative).
+# Dropped relative to the full 92-document corpus: WGO (17, global/resource-
+# stratified), NICE (1, UK-specific), ESGE (4), ESMO (4), ECCO (1), ESCP (1)
+# and GGPO (1) — 29 documents total, leaving 63 (32 EASL + 10 UEG + 21 BSG).
+#
+# EXPANDED (2026-09-12): started on the fixed 200-question sample (seed 7),
+# then the 1000-question sample — result there: base 85.7%/RAG 89.1% on the
+# 566 sufficient questions, gap +3.4, McNemar p=0.043. Now extended to the
+# full ~3282-question pool (this corpus is the chosen default going forward).
+# Retrieval resumes by question_id into the same output_dir, so only the
+# ~2282 new ids get processed.
+input_json: "/home/t252a/data/derma/medqa_gastroenterology_ranked_choice.json"
+output_dir: "results/gastroenterology/retrieved_docs_ranked_choice/"
+verbose: true
+
+# No question_structure_filter here (unlike the base gastroenterology
+# config): categories_csv is keyed by the original 3282-question pool's
+# question_id, but this input uses fresh sequential ids from the paired-items
+# export, so that lookup would match nothing and silently filter out all
+# 347 questions. Not needed anyway -- every question here is already
+# vignette-structured by construction (paired-items pipeline output).
+chroma_path: "chromadbs/gastroenterology"
+collection_name: "gastroenterology_guidelines"
+books_collection_name: "gastroenterology_book"
+
+collection_description: >
+  EASL, UEG and BSG clinical practice guidelines (63 documents) across
+  esophageal, gastroduodenal, pancreaticobiliary, hepatology, small bowel,
+  inflammatory bowel and colorectal disease. Graded recommendations telling a
+  clinician what to DO for a patient whose condition is already identified or
+  suspected. Strong on both halves of that:
+  (a) DIAGNOSTIC WORK-UP — which investigation to order and in what sequence,
+  when to scope/image and with what modality, surveillance and screening
+  intervals, staging;
+  (b) TREATMENT — drug and procedure selection, endoscopic and surgical
+  indications, management algorithms, follow-up.
+  A question of the form "which test / what is the next step / how is this
+  managed / how is this staged" is core content here even when it is framed as
+  a diagnostic question.
+  HEPATOLOGY IS THE STRONGEST AREA — 32 EASL guidelines covering viral
+  hepatitis B/C/D/E, cirrhosis and its decompensation, portal hypertension and
+  TIPS, hepatocellular and cholangiocarcinoma, MASLD, alcohol-related liver
+  disease, autoimmune hepatitis, primary biliary cholangitis, sclerosing
+  cholangitis, haemochromatosis, genetic cholestatic disease, hepatic
+  encephalopathy, liver transplantation, drug-induced liver injury, vascular
+  liver disease, and liver disease in pregnancy.
+  Also covered: hereditary colorectal cancer including Lynch syndrome, FAP and
+  the polyposis syndromes, colorectal polyp management and surveillance,
+  colorectal surveillance in IBD, monogenic IBD, acute lower gastrointestinal
+  bleeding, abnormal liver blood tests, iron deficiency anaemia work-up,
+  coeliac disease, TIPSS, upper GI endoscopy practice, diverticular disease
+  (UEG/German), malabsorption, breath testing, microscopic colitis, pancreatic
+  exocrine insufficiency and acute pancreatitis pain management.
+  Note there is NO dedicated Wilson disease guideline here — EASL's is from
+  2012 and was not acquired; Wilson appears only as incidental mentions.
+  Thin or absent (present in the full 92-document corpus but NOT here): all GI
+  ONCOLOGY beyond hereditary CRC syndromes — no colon/rectal/anal cancer
+  staging or treatment guidelines (ESMO, GGPO removed); endoscopic safety and
+  technique documents (ESGE removed) — no dedicated colonic stenting, ERCP
+  adverse event or iatrogenic perforation guidance; haemorrhoidal and other
+  benign anorectal disease beyond what BSG covers incidentally (ESCP removed);
+  IBD extraintestinal manifestations (ECCO removed) — IBD content here is
+  limited to BSG's surveillance/genomics guidelines; peptic ulcer disease, H.
+  pylori, gastric cancer and Zollinger-Ellison (no dedicated guideline);
+  Crohn's and ulcerative colitis TREATMENT; non-variceal upper GI bleeding;
+  mesenteric ischaemia; benign anorectal disease other than incidental BSG
+  mentions (anal fissure and fistula are not covered); UK-specific NICE
+  content (Barrett's oesophagus staging) and WGO's broader global/resource-
+  stratified topic list (e.g. acute diarrhoea, constipation, dysphagia,
+  esophageal varices, digestive tract TB, strongyloidiasis) are also gone.
+  Weak on descriptive knowledge generally: it does not teach what a disease
+  looks like. Little pathophysiology, few classic-presentation descriptions,
+  and almost nothing to identify an unnamed condition from a constellation of
+  signs alone. No anatomy, embryology, pharmacology or histopathology detail,
+  no paediatric or neonatal disease, and nothing on abdominal trauma.
+books_collection_description: >
+  Yamada's Handbook of Gastroenterology, 4th edition — a CONCISE HANDBOOK of 43
+  chapters, not the multi-volume Textbook of Gastroenterology. Part 1
+  (chapters 1-15) is organised by presenting complaint: dysphagia, heartburn or
+  chest pain, GI bleeding, unexplained weight loss, nausea and vomiting,
+  abdominal pain, gas and bloating, ileus or obstruction, constipation,
+  diarrhoea, abdominal mass, jaundice or abnormal liver tests, ascites,
+  nutritional support, endoscopic procedures. Part 2 (chapters 16-43) is
+  organised by organ and disease system: oesophageal motor disorders, GORD and
+  eosinophilic oesophagitis, acid peptic disorders, functional dyspepsia,
+  gastroparesis, coeliac disease, short bowel syndrome, IBS, IBD, diverticular
+  disease, anorectal disease, oesophageal/gastric/small intestinal/colonic
+  neoplasia, pancreatitis, biliary stones, the hepatitis and cirrhosis
+  chapters, GI infections, GI vascular lesions and obesity.
+  Its value is the symptom-to-differential reasoning the guidelines lack: how a
+  complaint is worked up from first principles, what the classic presentation
+  of a common condition looks like, and which diagnoses belong on a
+  differential.
+  IMPORTANT LIMIT, measured rather than assumed: because it is organised by
+  broad chapter, an individual uncommon condition usually appears only as an
+  entry in a differential-diagnosis table or a clause inside another disease's
+  chapter — not as a topic that is taught. Verified by heading search:
+  angiodysplasia and haemorrhoids have their own sections, but
+  Zollinger-Ellison syndrome, Peutz-Jeghers syndrome, Mallory-Weiss tear and
+  small bowel obstruction appear ONLY as table rows, and Hirschsprung disease,
+  intussusception, Whipple disease, haemolytic uraemic syndrome, pernicious
+  anaemia and diffuse oesophageal spasm only as passing mentions. Do not route
+  a question here expecting depth on a named rare condition; it will return the
+  broad chapter that merely lists it.
+  Weaker than the guidelines on anything current and graded: treatment
+  recommendations, drug selection, procedural indications, surveillance
+  schedules and present-day work-up sequences — and much weaker on hepatology,
+  where the EASL set is both far more detailed and far more recent. It is an
+  adult handbook: no paediatric or neonatal disease.
+
+embed_model: "Snowflake/snowflake-arctic-embed-l-v2.0"
+topk: 10
+
+agent_model: "accounts/fireworks/models/minimax-m3"
+provider: "fireworks"  # together | openai | fireworks | local
+local_base_url: "http://localhost:8000/v1"
+max_iterations: 3
+enable_query_decomposition: true
+enable_self_critique: true
+confidence_threshold: 0.5
+
+rerun_fallbacks: true
+always_search_primary: true
+
+# Critic judges sufficiency on the embedding-distance top 5 (Snowflake
+# similarity, not mixedbread) each iteration.
+critique_strategy: "top_n"
+critique_max_docs: 5
+critique_max_chars: 12000
+critique_per_doc_max_chars: 4000
+
+# Saved "documents" = whatever the critic verified sufficient on its final
+# call (its embedding-distance top critique_max_docs), not the full
+# cumulative pool across iterations. all_retrieved_documents keeps the
+# untruncated pool for audit.
+#
+# Integrated (mixedbread cross-encoder) reranking on top of this was tried in
+# results/gastroenterology/retrieved_docs_reranking_test/ and didn't improve
+# things, so it's left off here — this config is back to the settings that
+# produced results/gastroenterology/retrieved_docs/.
+output_critique_docs_only: true

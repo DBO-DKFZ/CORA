@@ -1,6 +1,20 @@
-# Domain config for the gastroenterology run. Everything here is a fresh
-# draft (no prior categorize_questions_gastroenterology.py to extract from) —
-# please review the category/subcategory taxonomy before it's used for real.
+# Domain config for the gastroenterology run.
+#
+# Taxonomy reviewed 2026-09-22 against the categorized pool. Changes from the
+# original draft, each driven by an observed problem:
+#   - added `gi_infection`: infectious gastroenteritis had no home, so ~60 items
+#     (C. difficile, foodborne bacterial, viral, parasitic) were being dumped in
+#     `other`, which made `other` the 8th-largest category at 6.3%.
+#   - renamed `functional_motility` -> `functional_gi`: the old name implied it
+#     held motility disease, but achalasia routed to `esophageal` (39 items) and
+#     gastroparesis to `gastroduodenal`, leaving only lower-GI functional
+#     disorders behind. The name now matches the contents.
+#   - added explicit precedence rules for GI bleeding vs. the underlying organ
+#     disease: varices were splitting 24/7 between `gi_bleeding_vascular` and
+#     `hepatology`, and peptic ulcer 70/8 between `gastroduodenal` and
+#     `gi_bleeding_vascular`, purely on stem emphasis.
+#   - routed neuroendocrine tumors to their organ of origin (carcinoid/VIPoma
+#     were landing in `other`).
 
 domain: gastroenterology
 expert_label: "a gastroenterology expert"
@@ -11,30 +25,42 @@ disease_categories:
   - name: esophageal
     description: >
       esophageal motility and mucosal disease: GERD, esophagitis (reflux,
-      eosinophilic, infectious), achalasia, Barrett's esophagus, esophageal
-      strictures/webs/rings, esophageal varices, esophageal cancer, etc.
+      eosinophilic, and infectious — Candida/HSV/CMV esophagitis belongs here,
+      not in gi_infection), achalasia and other named esophageal motor
+      disorders, Barrett's esophagus, esophageal strictures/webs/rings,
+      esophageal cancer and neuroendocrine tumors of the esophagus, etc.
+      If the question is about an actively bleeding esophageal lesion
+      (bleeding varices, Mallory-Weiss tear), use gi_bleeding_vascular
+      instead.
   - name: gastroduodenal
     description: >
       stomach and duodenal disease: peptic ulcer disease, gastritis,
-      H. pylori infection, gastroparesis, functional dyspepsia, gastric
-      cancer, Zollinger-Ellison syndrome, etc.
+      H. pylori infection (H. pylori belongs here, not in gi_infection),
+      gastroparesis and other named gastric motor disorders, functional
+      dyspepsia, gastric cancer, gastric neuroendocrine tumors,
+      Zollinger-Ellison syndrome/gastrinoma, etc.
   - name: pancreaticobiliary
     description: >
       pancreas, gallbladder, and bile duct disease: acute/chronic
-      pancreatitis, pancreatic cancer, cholelithiasis, cholecystitis,
-      choledocholithiasis, cholangitis, primary sclerosing cholangitis, etc.
+      pancreatitis, pancreatic cancer, pancreatic neuroendocrine tumors
+      (insulinoma, VIPoma, glucagonoma), cholelithiasis, cholecystitis,
+      choledocholithiasis, cholangitis, cholangiocarcinoma, primary
+      sclerosing cholangitis, etc.
   - name: hepatology
     description: >
-      liver disease: viral hepatitis (A-E), alcohol-associated liver
-      disease, NAFLD/NASH, autoimmune hepatitis, primary biliary
-      cholangitis, cirrhosis and its complications, portal hypertension,
+      liver disease: viral hepatitis (A-E — viral hepatitis belongs here, not
+      in gi_infection), alcohol-associated liver disease, NAFLD/NASH,
+      autoimmune hepatitis, primary biliary cholangitis, cirrhosis and its
+      complications, portal hypertension and the varices it causes,
       hepatocellular carcinoma, Wilson disease, hemochromatosis, acute
       liver failure, etc.
   - name: small_bowel_malabsorption
     description: >
       small bowel and malabsorptive disease: celiac disease, small
-      intestinal bacterial overgrowth, Whipple disease, short bowel
-      syndrome, small bowel obstruction, protein-losing enteropathy, etc.
+      intestinal bacterial overgrowth, Whipple disease (classified here
+      despite being infectious, since it presents as malabsorption), short
+      bowel syndrome, small bowel obstruction, protein-losing enteropathy,
+      carcinoid/neuroendocrine tumors of the small bowel, etc.
   - name: inflammatory_bowel_disease
     description: >
       Crohn's disease, ulcerative colitis, microscopic colitis (lymphocytic/
@@ -42,22 +68,50 @@ disease_categories:
       toxic megacolon).
   - name: colorectal
     description: >
-      colon and rectal disease outside IBD: colorectal cancer and
-      hereditary polyposis syndromes (FAP, Lynch syndrome), colonic polyps,
-      diverticulosis/diverticulitis, hemorrhoids, anal fissure, anorectal
-      abscess/fistula, etc.
-  - name: functional_motility
+      colon and rectal disease outside IBD and outside infectious colitis:
+      colorectal cancer and hereditary polyposis syndromes (FAP, Lynch
+      syndrome), colonic polyps, diverticulosis/diverticulitis, hemorrhoids,
+      anal fissure, anorectal abscess/fistula, etc.
+  - name: gi_infection
     description: >
-      functional GI and motility disorders not classified above: irritable
-      bowel syndrome, chronic constipation, fecal incontinence, other
-      dysmotility syndromes.
+      infectious gastroenteritis, enterocolitis, and foodborne illness where
+      the infection itself is the subject: Clostridioides difficile infection
+      and pseudomembranous colitis, bacterial foodborne illness
+      (Staphylococcus aureus, Bacillus cereus, Clostridium perfringens,
+      Salmonella, Shigella, Campylobacter, Vibrio, Listeria, Yersinia),
+      Shiga toxin-producing E. coli and other diarrheagenic E. coli, typhoid
+      /enteric fever, viral gastroenteritis (norovirus, rotavirus), and
+      parasitic infection (Giardia, Entamoeba, Cryptosporidium).
+      Explicitly NOT this category: viral hepatitis (hepatology),
+      H. pylori (gastroduodenal), infectious esophagitis (esophageal),
+      Whipple disease and SIBO (small_bowel_malabsorption).
+  - name: functional_gi
+    description: >
+      functional GI disorders of gut-brain interaction without a structural
+      or named organ-specific motor diagnosis: irritable bowel syndrome,
+      chronic idiopathic constipation, functional diarrhea, fecal
+      incontinence, cyclic vomiting syndrome. Named motor disorders with a
+      clear organ home go to that organ instead (achalasia -> esophageal,
+      gastroparesis -> gastroduodenal).
   - name: gi_bleeding_vascular
     description: >
-      GI bleeding and vascular disease: upper/lower GI hemorrhage, variceal
-      bleeding, mesenteric ischemia, angiodysplasia, other vascular
-      malformations.
+      GI bleeding and vascular disease where the bleed or the vascular lesion
+      is the subject of the question: acute upper/lower GI hemorrhage,
+      actively bleeding varices, Mallory-Weiss tear, angiodysplasia,
+      mesenteric ischemia, other vascular malformations.
+      PRECEDENCE RULE — this category wins only when the acute bleed is what
+      the question turns on (resuscitation, localizing the source, achieving
+      hemostasis, transfusion). If the bleed is merely background and the
+      question turns on the underlying disease, classify by that disease
+      instead: chronic management of portal hypertension or variceal
+      prophylaxis -> hepatology; peptic ulcer diagnosis, H. pylori
+      eradication, or acid suppression -> gastroduodenal; a bleeding tumor
+      -> the organ that tumor belongs to.
   - name: other
-    description: "does not fit any of the above categories"
+    description: >
+      does not fit any of the above categories — e.g. systemic disease with
+      GI manifestations, trauma, or nutritional deficiency states with no
+      single GI organ home.
 
 prevalence_examples:
   common_context: "seen routinely in general gastroenterology practice"
@@ -82,8 +136,10 @@ visual_reasoning_text: >
   visually to answer correctly. False if the question is answerable from
   factual recall alone.
 
-# DRAFT — please review before use. Keys must match disease_categories names
-# above, Title-Cased-with-spaces (e.g. "gastroduodenal" -> "Gastroduodenal").
+# Keys must match disease_categories names above, Title-Cased-with-spaces
+# (e.g. "gastroduodenal" -> "Gastroduodenal"). Every organ category carries a
+# "* Neoplasia" subcategory so GI cancer can be selected as a cross-cutting
+# slice, which the anatomical top-level axis cannot express on its own.
 subcategories:
   Esophageal: ["Reflux & Motility (GERD/Achalasia)", "Esophagitis (Infectious/Eosinophilic)", "Barrett's & Esophageal Neoplasia", "Structural (Stricture/Diverticula)"]
   Gastroduodenal: ["Peptic Ulcer Disease", "Gastritis (H. pylori & Other)", "Gastric Neoplasia", "Functional/Motility (Gastroparesis)"]
@@ -92,8 +148,9 @@ subcategories:
   Small Bowel Malabsorption: ["Celiac Disease", "Bacterial Overgrowth & Malabsorption", "Small Bowel Obstruction/Structural", "Rare Small Bowel Disease"]
   Inflammatory Bowel Disease: ["Crohn's Disease", "Ulcerative Colitis", "Microscopic & Other Colitis"]
   Colorectal: ["Colorectal Neoplasia", "Diverticular Disease", "Anorectal Disease", "Hereditary Polyposis Syndromes"]
-  Functional Motility: ["Irritable Bowel Syndrome", "Functional Dyspepsia", "Chronic Constipation", "Other Motility Disorders"]
+  Gi Infection: ["Clostridioides difficile & Antibiotic-Associated Colitis", "Bacterial Foodborne Illness", "Viral Gastroenteritis", "Parasitic Infection", "Enteric Fever & Systemic Enteric Infection"]
+  Functional Gi: ["Irritable Bowel Syndrome", "Functional Dyspepsia", "Chronic Constipation", "Other Functional GI Disorders"]
   Gi Bleeding Vascular: ["Upper GI Bleeding", "Lower GI Bleeding", "Mesenteric Ischemia", "Vascular Malformations"]
-  Other: ["Trauma", "Systemic Disease Manifestations", "Unclassified"]
+  Other: ["Trauma", "Systemic Disease Manifestations", "Nutritional Deficiency", "Unclassified"]
 
 manual_dedup_patches: {}

@@ -1,0 +1,50 @@
+# Pilot run of item_generation/pubmed_cases/generate_paired_items.py, to check
+# whether the length-tell prompt fix (see GENERATOR_SYSTEM's distractor and
+# option-parity rules) actually reduces the rate at which the correct option
+# is identifiable by being longer/more specific than its distractors.
+#
+# Separate output file from the production pool
+# (Data/pubmed_cases/gastroenterology/generated/paired_items.jsonl) on purpose:
+# this is a validation run, not meant to be merged in or mixed with items
+# generated under the pre-fix prompt.
+#
+#   python -m item_generation.pubmed_cases.generate_paired_items \
+#       --config configs/item_generation/pubmed_paired_items_gastroenterology_pilot.yaml
+
+# --- I/O ---
+input_jsonl: Data/pubmed_cases/gastroenterology/intermediate/adult_singlecase_2025_2026.jsonl
+dateaudit_jsonl: Data/pubmed_cases/gastroenterology/raw/dateaudit_2025_2026.jsonl
+output_jsonl: Data/pubmed_cases/gastroenterology/generated/paired_items_pilot_lengthfix_v2.jsonl
+
+# --- Domain ---
+specialty: gastroenterology
+in_scope_disciplines:
+  - gastroenterology
+  - hepatology
+  - gastrointestinal surgery
+
+# Stride-sampled across the prescreened corpus (see load_records) -- spreads
+# the pilot across the whole intermediate pool rather than just its start.
+sample_size: 40
+
+# The default (14000) discards ~50% of this corpus before any model call --
+# median case body length here is ~13980 chars. Production's observed
+# TOO_LONG rate (8/691, ~1%) implies a limit around 30000-35000 was actually
+# used (the ORIGINAL production config was never committed to this repo, so
+# this is reverse-engineered from the observed reject rate, not read from
+# it). Set explicitly so this pilot isn't testing a different case-length
+# mix than production.
+body_char_limit: 30000
+
+# --- Models ---
+# verifier_* default to model/provider when omitted.
+model: zai-org/GLM-5.3
+provider: together
+
+# Greedy decoding (temp 0) produces the DEGENERATE failure mode (see
+# postprocess.py's is_degenerate docstring); 0.4 measurably reduced it in the
+# production run.
+generation_temperature: 0.4
+
+max_workers: 8
+verbose: true

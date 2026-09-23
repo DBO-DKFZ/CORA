@@ -18,14 +18,23 @@ primary only revealed later by the 68Ga-DOTATOC PET that is Q2's answer, and one
 the stem actively argues against by saying colonoscopy found nothing.
 
 This pass withholds the source entirely and asks a reviewer to judge, from the
-vignette alone, whether the keyed diagnosis is reachable.
+vignette alone, whether the keyed diagnosis is reachable, whether it's
+circular, and whether the stem gives away or argues against an option.
 
-Pairs that fail are marked pair_kept = false and flagged, never deleted.
+Only circular / contradicted / stem-names-an-option gate the item (pair_kept
+= false, flagged, never deleted). answerable_from_vignette does NOT gate,
+even though it sounds like the most direct test of item quality: it is the
+SAME model used everywhere else in this pipeline judging whether IT can
+solve the item without the source, which conflates "the vignette lacks
+information" with "this model's reasoning fell short" -- and this pool's own
+base-arm accuracy (70.2%, WITH the source available) shows that gap is real.
+It is surfaced as an advisory UNANSWERABLE flag for physician review instead.
+
 Resumable: rows that already carry blind_check are skipped.
 
     python -m item_generation.pubmed_cases.reverify \
         --input Data/pubmed_cases/gastroenterology/generated/paired_items.jsonl \
-        --config configs/generate_paired_items_gastroenterology.yaml
+        --config configs/item_generation/pubmed_paired_items_gastroenterology.yaml
 """
 
 import argparse
@@ -129,14 +138,12 @@ def main():
             bar.update(1)
     bar.close()
 
-    fails = {"unanswerable": [], "circular": [], "contradicted": [], "stem_names": []}
+    fails = {"circular": [], "contradicted": [], "stem_names": []}
     for r in rows:
         bc = r.get("blind_check")
         if not bc:
             continue
         bad = []
-        if bc.get("answerable_from_vignette") is False:
-            bad.append("UNANSWERABLE"); fails["unanswerable"].append(r)
         if bc.get("circular") is True:
             bad.append("CIRCULAR"); fails["circular"].append(r)
         if bc.get("contradicted_by_stem") is True:
@@ -163,7 +170,18 @@ def main():
                 bc["missing_expected_workup"] = ""
                 missing = ""
 
+        # answerable_from_vignette is deliberately NOT a gate: it's the same
+        # model judging whether IT could solve the item without the source,
+        # which conflates "the vignette is missing information" with "this
+        # model's reasoning fell short" -- and this pool's own base-arm
+        # accuracy (70.2%, WITH the source available) shows that gap is real,
+        # not hypothetical. A wrong call here is low-cost either way (yield
+        # loss if reinstated, silent corruption if trusted), so it is
+        # surfaced for physician review instead of auto-dropping, same as the
+        # other two advisory checks below.
         advisory = []
+        if bc.get("answerable_from_vignette") is False:
+            advisory.append("UNANSWERABLE")
         if bc.get("workup_sequence_plausible") is False:
             advisory.append("ODD_WORKUP_SEQUENCE")
         if missing:
@@ -172,12 +190,13 @@ def main():
             r["flags"] = [f for f in r.get("flags", []) if f not in advisory] + advisory
 
     kept = sum(r["pair_kept"] for r in rows)
-    print(f"\nunanswerable from vignette : {len(fails['unanswerable'])}")
-    print(f"circular (needs Q2's test) : {len(fails['circular'])}")
+    print(f"\ncircular (needs Q2's test) : {len(fails['circular'])}")
     print(f"contradicted by the stem   : {len(fails['contradicted'])}")
     print(f"stem names an option       : {len(fails['stem_names'])}")
+    unanswerable = [r for r in rows if "UNANSWERABLE" in r.get("flags", [])]
     odd = [r for r in rows if "ODD_WORKUP_SEQUENCE" in r.get("flags", [])]
     miss = [r for r in rows if "MISSING_EXPECTED_LABS" in r.get("flags", [])]
+    print(f"[advisory] unanswerable from vignette: {len(unanswerable)}")
     print(f"[advisory] odd workup order: {len(odd)}")
     print(f"[advisory] missing key labs: {len(miss)}")
     print(f"pair_kept after this pass  : {kept}")

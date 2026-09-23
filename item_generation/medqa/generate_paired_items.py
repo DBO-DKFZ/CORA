@@ -139,7 +139,7 @@ PATH_KEYS = ("medqa_json", "categories_csv", "output_jsonl")
 # hand-write this list: build_items zips labels against options and zip
 # truncates SILENTLY, so a short list drops an option with no error at all.
 INVESTIGATION_LABELS = tuple(string.ascii_uppercase)
-PIPELINE_VERSION = 12
+PIPELINE_VERSION = 13
 
 
 class RetryableItemError(RuntimeError):
@@ -151,11 +151,11 @@ You are NOT rewriting the question. The stem and its options are reused as they 
 
 Determine and return:
 
-1. keyed_answer_is_diagnosis -- the test: would a clinician write this as a line on a differential diagnosis list? Set true only if the keyed answer, on its own, names a specific disease or condition a patient could be said to HAVE. Set false for anything else, INCLUDING BUT NOT LIMITED TO: an investigation, a laboratory value or panel, an anatomical location, a histological or imaging finding, a treatment, a patient description, a gene or gene mutation, a physical examination sign, a symptom stated alone (e.g. "diarrhea" is a symptom; "irritable bowel syndrome" is a diagnosis), a drug or exposure, a mechanism or pathophysiology description that does not itself name one specific condition (e.g. "obstruction of blood flow through a vessel" is a mechanism; name the condition it describes instead, and if the option text does not do that, it fails this test), or a self-referential option ("both of the above", "none of the above", "all of the following"). This list is NOT exhaustive -- it exists to calibrate the test above, not to replace it, so apply the test to anything not listed rather than assuming it passes by default. Be strict: this decides whether the item is usable at all.
+1. keyed_answer_is_diagnosis -- the test: would a clinician write this as a line on a differential diagnosis list? Set true only if the keyed answer, on its own, names a specific disease or condition a patient could be said to HAVE. Set false for anything else, INCLUDING BUT NOT LIMITED TO: an investigation, a laboratory value or panel, an anatomical location, a histological or imaging finding, a treatment, a patient description, a gene or gene mutation, a physical examination sign, a symptom stated alone (e.g. "diarrhea" is a symptom; "irritable bowel syndrome" is a diagnosis), a drug or exposure, a mechanism or pathophysiology description that does not itself name one specific condition (e.g. "obstruction of blood flow through a vessel" is a mechanism; name the condition it describes instead), or a self-referential option ("both of the above", "none of the above", "all of the following"). Apply the test to anything not listed rather than assuming it passes. Be strict: this decides whether the item is usable at all.
 
 2. is_adult -- true if the patient is 18 or older; false for a neonate, infant, child or adolescent.
 
-3. leak_sentence_indices and leak_clause_deletions -- the parts of the stem that must be removed because they report the result of the test that establishes the diagnosis, or otherwise name the diagnosis. Exam stems are often written as a complete diagnostic snapshot that includes the confirming finding (a biopsy result, an endoscopic appearance, a named radiological sign, etc.); that finding has to go, so that a reader can still be asked what test to do next.
+3. leak_sentence_indices and leak_clause_deletions -- the parts of the stem that must be removed because they report the result of the test that establishes the diagnosis, or otherwise name the diagnosis. The confirming finding -- a biopsy result, a named radiological sign, a diagnostic appearance on direct or endoscopic examination -- has to go, so a reader can still be asked what test to do next.
 
 Make the SMALLEST cut that removes the leak:
   - leak_clause_deletions when only PART of a sentence leaks. Each entry gives the sentence index and the exact substring to delete, copied character for character from that sentence -- including any leading comma or conjunction, so that what remains still reads as a complete sentence. It must appear in that sentence exactly once.
@@ -164,9 +164,15 @@ A sentence may appear in one of the two, never in both. Return empty lists if no
 
 Do NOT remove ordinary presenting information: demographics, history, symptoms, physical examination, or routine initial labs. That holds even when such a fact shares a sentence with a leak -- cut the leaking clause and leave the fact. Never delete a negation ("no", "not", "denies", "without") on its own, and never change what the remaining text means.
 
-4. investigations_by_option -- ONE investigation for EACH option in the source question, as an object keyed by the SAME letters the source uses. For every option, give the single test or procedure you would order IF THAT OPTION WERE THE CORRECT DIAGNOSIS. So the entry for the keyed correct answer is the test that establishes it, and every other entry is the test that would pursue that particular rival diagnosis instead.
+4. investigations_by_option -- ONE investigation for EACH option in the source question, as an object keyed by the SAME letters the source uses. For every option, give the single test or procedure you would order IF THAT OPTION WERE THE CORRECT DIAGNOSIS.
 
-This is a clinician choosing which hypothesis to chase, so each entry must genuinely belong to its own option and to no other. Do not write a broad test that would fit several options. They must be structurally comparable: similar length and specificity, so the right one is not identifiable by its phrasing. Never include a treatment. Use null for an option that no single test would establish.
+Each entry must be the specific test you would actually order for that diagnosis, not a vague catch-all ("imaging", "blood tests") that would fit any option. Prefer the bare test name -- most entries need nothing more. Add the expected finding only as a LAST RESORT, when the test name alone leaves real ambiguity about what to order, never to add detail for its own sake.
+
+What the entry must NOT do is reuse the wording of ANY option in the source question, its own or a rival's, including a plain-language translation of it. Naming the organ, vessel or analyte the test measures is fine and often unavoidable.
+
+Two options often warrant the same test, and that is fine -- give both that same test, worded identically; they are merged into one answer option later. Do not invent a distinction a clinician would not make. Where the tests genuinely differ, keep them distinct by HOW the test is done -- the anatomical target, the specimen, the phase, the stain -- never by what it would show.
+
+Never include a treatment. Use JSON null, not the string "null", for an option that no single test would establish.
 
 5. cleaned_options -- the source's options with OCR damage, spelling and spacing corrected ONLY. Same keys, same meanings, same order. Do not reword, expand, shorten or re-order them. If an option is already clean, return it unchanged.
 
@@ -180,7 +186,7 @@ Return a JSON object in the following format with no markdown or surrounding tex
   "leak_clause_deletions": [{{"sentence_index": 4, "text": ", and biopsy showed non-caseating granulomas"}}],
   "investigations_by_option": {{"A": "the test for option A", "B": "the test for option B", "C": "...", "D": "..."}},
   "cleaned_options": {{"A": "...", "B": "...", "C": "...", "D": "..."}},
-  "owning_discipline": "gastroenterology"
+  "owning_discipline": "{specialty}"
 }}"""
 
 VIGNETTE_REVIEW_SYSTEM = """An exam vignette has been edited for a physician reader study: the sentences reporting the finding that confirms the diagnosis were cut out, so that a reader still has something to work out. YOUR ONE JOB IS TO CHECK THAT THIS EDIT WORKED.
@@ -516,17 +522,23 @@ def _validate_prepared(prep, q, sentences, cfg):
     if prep.get("keyed_answer_is_diagnosis"):
         if not isinstance(by_option, dict):
             return "bad_investigations_by_option"
-        # Keyed by the SOURCE's own letters, so Q2 mirrors Q1 one-for-one.
+        # Keyed by the SOURCE's own letters, one entry per diagnosis option.
         if set(by_option) != set(q.get("answer_options") or {}):
             return "investigation_keys_do_not_match_options"
         named = {k: str(v).strip() for k, v in by_option.items() if v and str(v).strip()}
-        if len(named) < cfg.get("min_investigation_options", 3):
+        # The model can write the STRING "null" instead of the JSON value, which
+        # "if v" does not catch (a non-empty string is truthy) -- observed once
+        # in a pilot run, and it would otherwise reach a reader as a real answer
+        # choice. Case-insensitive: seen as "null", not "Null" or "NULL", but a
+        # retry is cheap and a leaked placeholder answer choice is not.
+        if any(v.lower() == "null" for v in named.values()):
+            return "literal_null_string"
+        # Repeats are ALLOWED: two rival diagnoses can share a next test, and
+        # when they do that shared test is simply the answer. build_items
+        # collapses them into one option, so the floor counts what a reader will
+        # actually be shown -- distinct tests -- not raw entries.
+        if len({normalize(v) for v in named.values()}) < cfg.get("min_investigation_options", 3):
             return "too_few_investigations"
-        # A repeated option is a dead option, and it also breaks the one-to-one
-        # mapping: two diagnoses cannot share the test that distinguishes them.
-        if len({normalize(v) for v in named.values()}) != len(named):
-            return "duplicate_investigation_option"
-
 
     cleaned = prep.get("cleaned_options")
     source_opts = q.get("answer_options") or {}
@@ -730,11 +742,21 @@ def build_vignette(sentences, leak_indices, deletions):
 def build_items(q, prep):
     """Q1 is the source's own question with its original option count.
 
-    Q2 MIRRORS Q1 one-for-one: one investigation per diagnosis option, each the
-    test you would order if that diagnosis were the right one. So choosing an
+    Q2 mirrors Q1: one investigation per diagnosis option, each the test you
+    would order if that diagnosis were the right one. So choosing an
     investigation is choosing which hypothesis to pursue, which is what a
     clinician actually does, and "ordered the test for a diagnosis they did not
     name" becomes measurable.
+
+    That mirroring is PREFERRED, NOT ENFORCED. Two rival diagnoses can genuinely
+    share a next test -- a right upper quadrant ultrasound is the move whether
+    you suspect acalculous or calculous cholecystitis -- and when they do, the
+    shared test simply is the answer. Identical tests collapse into ONE option
+    here, so Q2 can have fewer options than Q1. The alternative was worse: the
+    model had to invent a difference that does not exist, or one option had to be
+    dropped outright. Where the tests do differ the mapping is still one-to-one,
+    so the "ordered the test for a diagnosis they did not name" measure survives
+    everywhere except the collapsed options, where it is genuinely ambiguous.
 
     This only works because the reader answers Q1 on an earlier page and cannot
     change it. Shown side by side, a specialist would read the tests backwards
@@ -755,10 +777,19 @@ def build_items(q, prep):
         if v and str(v).strip()
     }
     # Source order, so the correct investigation's position carries no signal
-    # of its own before the shuffle.
+    # of its own before the shuffle. Options that name the same test collapse to
+    # the first one seen, and the keyed label is looked up by TEXT rather than by
+    # position -- if the keyed answer's test is also some rival's test, the
+    # merged option is the correct one.
     ordered = [k for k in cleaned if k in by_option]
-    ix_options = {INVESTIGATION_LABELS[i]: by_option[k] for i, k in enumerate(ordered)}
-    ix_key = INVESTIGATION_LABELS[ordered.index(key)]
+    label_by_test, ix_options = {}, {}
+    for k in ordered:
+        norm = normalize(by_option[k])
+        if norm not in label_by_test:
+            label = INVESTIGATION_LABELS[len(label_by_test)]
+            label_by_test[norm] = label
+            ix_options[label] = by_option[k]
+    ix_key = label_by_test[normalize(by_option[key])]
     ix_correct = by_option[key]
 
     dx_item = {
@@ -772,7 +803,7 @@ def build_items(q, prep):
         "explanation": q.get("explanation") or "",
     }
     ix_item = {
-        "lead_in": "Which is the most appropriate next investigation?",
+        "lead_in": "Which of the following tests would be helpful to reach a diagnosis?",
         "options": ix_options,
         "correct_choice": ix_key,
         "explanation": f"{ix_correct} is the investigation that establishes {correct_text}.",

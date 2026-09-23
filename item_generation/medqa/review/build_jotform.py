@@ -48,9 +48,14 @@ from item_generation.medqa.review.build_sample import (
     INTRO,
     load_review_items,
     removed_from_stem,
+    specialty_from_input_path,
 )
 
-ROUNDS_LOG = Path(__file__).resolve().parents[3] / "Data/medqa/gastroenterology/review/rounds.json"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def rounds_log_path(specialty):
+    return REPO_ROOT / f"Data/medqa/{specialty}/review/rounds.json"
 
 # Deliberately no consent block, no role/experience questions and no hidden PID,
 # unlike the derm reader-study forms: this asks a colleague for a clinical
@@ -67,13 +72,14 @@ def _panel(inner):
     return f'<div style="max-width:660px;font-family:{FONT};">{inner}</div>'
 
 
-def intro_html():
+def intro_html(specialty):
     checklist = "".join(
         f"<li style='margin:.4rem 0;'><strong>{esc(lead)}</strong> {esc(rest)}</li>"
         for lead, rest in CHECKLIST_ITEMS
     )
     return _panel(
-        f'<div style="font-size:14px;color:#374151;line-height:1.7;">{INTRO}'
+        f'<div style="font-size:14px;color:#374151;line-height:1.7;">'
+        f'{INTRO.format(specialty=specialty)}'
         f'<p style="margin:.85rem 0 .4rem;"><strong>What we most need your '
         f'judgement on:</strong></p>'
         f'<ol style="padding-left:1.3rem;margin:.4rem 0 .9rem;">{checklist}</ol>'
@@ -145,7 +151,7 @@ def key_html(items):
 WIDGET_SLOT = "__widget__"
 
 
-def plan_layout(items):
+def plan_layout(items, specialty):
     """The whole form as a flat list, one entry per question.
 
     An entry is either a question dict to POST, or (WIDGET_SLOT, case_index)
@@ -154,7 +160,7 @@ def plan_layout(items):
     """
     n = len(items)
     out = [
-        jf.free_text(intro_html()),
+        jf.free_text(intro_html(specialty)),
         jf.textbox("Your name or initials", hint="so we can attribute your comments"),
         jf.page_break("Start"),
     ]
@@ -365,12 +371,14 @@ def build(items, layout, template_id, title):
     return form_id, url
 
 
-def log_round(form_id, url, ids, title):
+def log_round(form_id, url, ids, title, specialty):
     """Record which items were shown. Round 1's set had to be recovered from a
     JS array baked into the rendered HTML, because nothing recorded it."""
+    log_path = rounds_log_path(specialty)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     rounds = []
-    if ROUNDS_LOG.exists():
-        rounds = json.loads(ROUNDS_LOG.read_text(encoding="utf-8"))
+    if log_path.exists():
+        rounds = json.loads(log_path.read_text(encoding="utf-8"))
     rounds.append({
         "date": time.strftime("%Y-%m-%d"),
         "channel": "jotform",
@@ -379,8 +387,8 @@ def log_round(form_id, url, ids, title):
         "url": url,
         "ids": list(ids),
     })
-    ROUNDS_LOG.write_text(json.dumps(rounds, indent=2) + "\n", encoding="utf-8")
-    print(f"  recorded in {ROUNDS_LOG.name}")
+    log_path.write_text(json.dumps(rounds, indent=2) + "\n", encoding="utf-8")
+    print(f"  recorded in {log_path}")
 
 
 def main():
@@ -390,7 +398,8 @@ def main():
     ap.add_argument("--input")
     ap.add_argument("--ids", nargs="+")
     ap.add_argument("--template-form", help="form id to clone; omit with --dry-run")
-    ap.add_argument("--title", default="Gastroenterology item review")
+    ap.add_argument("--title", help="default: '<Specialty> item review'")
+    ap.add_argument("--specialty", help="default: inferred from --input's Data/medqa/<specialty>/ path")
     ap.add_argument("--dry-run", action="store_true",
                     help="build the layout and print it without any API calls")
     args = ap.parse_args()
@@ -402,8 +411,11 @@ def main():
     if not args.input or not args.ids:
         ap.error("--input and --ids are required unless --inspect-template is given")
 
-    items = load_review_items(args.input, args.ids)
-    layout = plan_layout(items)
+    specialty = args.specialty or specialty_from_input_path(args.input)
+    title = args.title or f"{specialty.capitalize()} item review"
+
+    items = load_review_items(args.input, args.ids, specialty=specialty)
+    layout = plan_layout(items, specialty)
 
     if args.dry_run:
         dry_run(items, layout)
@@ -412,8 +424,8 @@ def main():
     if not args.template_form:
         ap.error("--template-form is required to build (or pass --dry-run)")
 
-    form_id, url = build(items, layout, args.template_form, args.title)
-    log_round(form_id, url, args.ids, args.title)
+    form_id, url = build(items, layout, args.template_form, title)
+    log_round(form_id, url, args.ids, title, specialty)
 
 
 if __name__ == "__main__":

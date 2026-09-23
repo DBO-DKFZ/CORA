@@ -14,7 +14,7 @@
 # full ~3282-question pool (this corpus is the chosen default going forward).
 # Retrieval resumes by question_id into the same output_dir, so only the
 # ~2282 new ids get processed.
-input_json: "/home/t252a/data/derma/medqa_gastroenterology_vignette.json"
+input_json: "/home/t252a/data/derma/medqa_gastroenterology.json"
 output_dir: "results/gastroenterology/retrieved_docs/"
 verbose: true
 

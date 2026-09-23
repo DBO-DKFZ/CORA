@@ -11,7 +11,21 @@ needed, cluster/exclude on the pair.
 
     python -m item_generation.pubmed_cases.exports.export_medqa_schema \
         --input Data/pubmed_cases/gastroenterology/generated/paired_items.jsonl \
-        --output /home/t252a/data/derma/medqa_gastroenterology_paired.json
+        --method diagnosis_only
+
+--method mirrors item_generation/medqa/exports/export_medqa_schema.py's option
+of the same name (that script's "combined" mode has no equivalent here):
+  diagnosis_only  One entry per pair: just the diagnosis question.
+  separate        (default) Two independent entries per pair, one for
+                  diagnosis and one for investigation, sharing pair_id and
+                  tagged by question_type so downstream analysis can regroup.
+
+In diagnosis_only mode the id is the source_pmcid itself (one entry per row,
+so no collision risk) -- matching how the medqa export keys diagnosis_only
+entries by source_question_id, and traceable without going through metadata.
+separate mode keeps the existing sequential id (0, 1, 2, ...); a diagnosis
+and its paired investigation still share pair_id in metadata, but the id
+itself is NOT the source_pmcid there -- join on metadata.source_pmcid, not id.
 
 Default keeps only rows where pair_kept=true (both questions independently
 verified) -- see generate_paired_items.py: "THE PAIR IS THE UNIT... a case is
@@ -20,11 +34,18 @@ also emit the diagnosis-only / investigation-only survivors from rows whose
 pair was rejected (real signal exists there too: e.g. 15 diagnosis_kept and
 111 investigation_kept rows in the current file that are not part of a kept
 pair), each still tagged with its own pair_id for traceability even though
-its partner question is absent.
+its partner question is absent. include_singles has no effect in
+diagnosis_only mode's OWN survivors (a diagnosis_kept row with no kept pair
+is still emitted either way) -- it only matters for whether an
+investigation-only survivor could ever be emitted, which diagnosis_only mode
+never does regardless.
 """
 
 import json
+import os
 import argparse
+
+METHODS = ("diagnosis_only", "separate")
 
 ITEM_KINDS = (
     ("diagnosis_item", "diagnosis_kept", "diagnosis"),
@@ -32,9 +53,10 @@ ITEM_KINDS = (
 )
 
 
-def convert(input_jsonl: str, output_json: str, include_singles: bool) -> None:
+def convert(input_jsonl: str, output_json: str, include_singles: bool, method: str = "separate") -> None:
     questions = {}
     n_rows = n_pairs = n_singles = 0
+    kinds = ITEM_KINDS if method == "separate" else ITEM_KINDS[:1]
 
     with open(input_jsonl, "r", encoding="utf-8") as f:
         for line in f:
@@ -53,7 +75,7 @@ def convert(input_jsonl: str, output_json: str, include_singles: bool) -> None:
             vignette = (row.get("vignette") or "").strip()
             pair_id = row.get("source_pmcid")
 
-            for item_key, kept_key, question_type in ITEM_KINDS:
+            for item_key, kept_key, question_type in kinds:
                 item = row.get(item_key)
                 if not item:
                     continue
@@ -67,7 +89,7 @@ def convert(input_jsonl: str, output_json: str, include_singles: bool) -> None:
                 question = f"{vignette}\n\n{lead_in}".strip()
                 correct_choice = item["correct_choice"]
 
-                q_id = str(len(questions))
+                q_id = str(pair_id) if method == "diagnosis_only" else str(len(questions))
                 questions[q_id] = {
                     "id": q_id,
                     "question": question,
@@ -97,12 +119,30 @@ def convert(input_jsonl: str, output_json: str, include_singles: bool) -> None:
         print(f"  of which {n_singles} are singleton survivors from a rejected pair")
 
 
+def _infer_specialty(input_path: str) -> str:
+    parts = input_path.replace(os.sep, "/").split("/")
+    if "pubmed_cases" in parts:
+        idx = parts.index("pubmed_cases")
+        if idx + 1 < len(parts):
+            return parts[idx + 1]
+    return "unknown"
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--input", default="Data/pubmed_cases/gastroenterology/generated/paired_items.jsonl")
-    p.add_argument("--output", default="/home/t252a/data/derma/medqa_gastroenterology_paired.json")
+    p.add_argument("--output", default=None,
+                   help="Defaults to /home/t252a/data/derma/medqa_<specialty>_pubmed_<method>.json")
+    p.add_argument("--method", choices=METHODS, default="separate",
+                   help="diagnosis_only | separate (default)")
     p.add_argument("--include-singles", action="store_true",
                    help="Also emit diagnosis-only/investigation-only survivors "
                         "from rows whose pair was not fully kept.")
     args = p.parse_args()
-    convert(args.input, args.output, args.include_singles)
+
+    output = args.output
+    if output is None:
+        specialty = _infer_specialty(args.input)
+        output = f"/home/t252a/data/derma/medqa_{specialty}_pubmed_{args.method}.json"
+
+    convert(args.input, output, args.include_singles, args.method)

@@ -1,4 +1,4 @@
-input_dir: ./results/gastroenterology/retrieved_docs_pubmed_all/
+input_dir: ./results/gastroenterology/retrieved_docs_pubmed_all
 output_dir: ./results/gastroenterology/retrieved_docs_pubmed_all_reranked
 reranker_model: mixedbread-ai/mxbai-rerank-large-v1
 

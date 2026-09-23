@@ -1,17 +1,20 @@
-# ALL THREE collections (case reports + guidelines + textbook) -- arm (c) of
-# the 3-way retrieval-collection ablation on the gastro paired reader-study
-# items. See also:
-#   (a) configs/retrieval/agentic_retrieval_gastro_pubmed.yaml              (case reports only)
-#   (b) configs/retrieval/agentic_retrieval_gastro_pubmed_guidelines.yaml   (guidelines + textbook only)
-# Every setting below matches (a) and (b) except which collections are active,
-# so any accuracy difference traces to corpus content, not configuration.
+# ALL THREE collections (case reports + guidelines + textbook) for the gastro
+# paired-item pool (diagnosis-only export; see
+# item_generation/pubmed_cases/generate_paired_items.py's GENERATOR_SYSTEM for
+# the item-generation pipeline). The case-reports-only and guidelines-only
+# sibling arms (agentic_retrieval_gastro_pubmed.yaml,
+# agentic_retrieval_gastro_pubmed_guidelines.yaml) point at an older pool and
+# have not been rebuilt against this one; only this all-collections arm is
+# currently maintained.
 #
 #   python run_agentic_retrieval_pubmed.py \
 #       --config configs/retrieval/agentic_retrieval_gastro_pubmed_all.yaml
 
-# Same 584-item pool as the other two arms (paired_items_to_medqa.py output,
-# both diagnosis and investigation questions).
-input_json: "/home/t252a/data/derma/gastroenterology_pubmed.json"
+# Input: 276 kept diagnosis questions (diagnosis_only export, see
+# item_generation/pubmed_cases/exports/export_medqa_schema.py --method
+# diagnosis_only). No investigation questions -- the export never emits them
+# in this mode, so there is nothing for keep_question_types to filter.
+input_json: "/home/t252a/data/derma/medqa_gastroenterology_pubmed_ranked_choice.json"
 output_dir: "results/gastroenterology/retrieved_docs_pubmed_all/"
 verbose: true
 
@@ -29,7 +32,7 @@ books_collection_name: "gastroenterology_book"
 embed_model: "Snowflake/snowflake-arctic-embed-l-v2.0"
 topk: 10
 
-# Agent -- matches arms (a)/(b) and the current gastro guidelines config.
+# Agent -- matches the current gastro guidelines config.
 agent_model: "accounts/fireworks/models/minimax-m3"
 provider: "fireworks"  # together | openai | fireworks | local
 local_base_url: "http://localhost:8000/v1"
@@ -41,11 +44,9 @@ confidence_threshold: 0.5
 # Set to true to re-run questions that had JSON parse failures in a previous run
 rerun_fallbacks: true
 
-# See arm (a)'s comment on this key for the full rationale -- kept identical
-# across all three arms. Matters more here than in (a)/(b): with three
-# collections searched per query, the cumulative retrieval pool grows fastest
-# in this arm, so bounding what the critic (and, downstream, the answerer)
-# sees keeps the comparison from being confounded by sheer document count.
+# See agentic_retrieval_gastro_pubmed.yaml's comment on this key for the full
+# rationale -- kept identical across arms so any accuracy difference traces
+# to corpus/pool content, not critique configuration.
 critique_strategy: "top_n"
 critique_max_docs: 5
 critique_max_chars: 12000

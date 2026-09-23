@@ -109,6 +109,31 @@ def is_degenerate(row):
     return False, ""
 
 
+def has_length_tell(item, ratio=1.3):
+    """True if the correct option is >=`ratio`x longer than the average distractor.
+
+    The generator's own `parallel_options` self-report does not catch this: on
+    the current pool it says "true" for 179/292 investigation items and
+    112/292 diagnosis items that fail this objective test anyway (mean gap
+    +20.8 / +8.2 characters). Same principle as is_degenerate() above --
+    a deterministic check catches what a paid, self-reported pass misses, and
+    costs nothing. Advisory only (like MISSING_EXPECTED_LABS/ODD_WORKUP_SEQUENCE
+    from reverify.py): flagging is safe, but dropping outright would remove
+    39-61% of the already-kept pool, which is a sample-selection call for a
+    human to make, not something to auto-reject on the way in.
+    """
+    opts = item.get("options") or {}
+    key = item.get("correct_choice")
+    text = (opts.get(key) or "").strip()
+    if not text:
+        return False
+    others = [len((v or "").strip()) for k, v in opts.items() if k != key and (v or "").strip()]
+    if not others:
+        return False
+    avg_other = sum(others) / len(others)
+    return avg_other > 0 and len(text) >= avg_other * ratio
+
+
 def is_paediatric(text):
     ages = patient_ages_in_years(text)
     if ages:
@@ -139,6 +164,7 @@ def main():
     paed = []
     degenerate = []
     orphaned = []
+    length_tell = []
 
     for r in rows:
         # Never attempted -- generate_paired_items.py skipped it for being over
@@ -174,6 +200,14 @@ def main():
             r["diagnosis_kept"] = False
             r["investigation_kept"] = False
 
+        tell_dx = has_length_tell(r.get("diagnosis_item") or {})
+        tell_ix = has_length_tell(r.get("investigation_item") or {})
+        if tell_dx or tell_ix:
+            length_tell.append((r, tell_dx, tell_ix))
+            flags = [f for f in r.get("flags", []) if f != "LENGTH_TELL"]
+            flags.append("LENGTH_TELL")
+            r["flags"] = flags
+
         ped, ages = is_paediatric(r.get("vignette"))
         if ped:
             paed.append(r)
@@ -198,6 +232,9 @@ def main():
     print(f"  structurally degenerate rows dropped : {len(degenerate)}")
     for r, why in degenerate[:6]:
         print(f"     {r['source_pmcid']:<14} {why}")
+    n_kept_with_tell = sum(1 for r, _, _ in length_tell if r.get("pair_kept"))
+    print(f"  length-tell flagged (advisory only)  : {len(length_tell)}"
+          f" ({n_kept_with_tell} of them still pair_kept)")
     print(f"  paediatric pairs flagged             : {len(paed)}"
           f"{'' if args.keep_paediatric else ' (dropped)'}")
     for r in paed:

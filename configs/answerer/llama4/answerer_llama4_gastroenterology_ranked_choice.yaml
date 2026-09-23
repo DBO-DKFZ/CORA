@@ -1,0 +1,14 @@
+# RAG arm for the EASL+UEG+BSG guideline corpus (the default gastroenterology
+# corpus). Base is NOT re-run here — base has no retrieval step, so
+# results_llama4_gastroenterology_base.csv (same questions, same model) is
+# reused as the control.
+rag_mode: true
+retrieved_docs_dir: results/gastroenterology/retrieved_docs_ranked_choice_reranked/
+
+model: "bartowski/Meta-Llama-4"
+provider: "local"
+local_base_url: "http://localhost:9500/v1"
+
+output_file: "results/gastroenterology/results_llama4_gastroenterology_ranked_choice.csv"
+verbose: true
+sufficient_only: true

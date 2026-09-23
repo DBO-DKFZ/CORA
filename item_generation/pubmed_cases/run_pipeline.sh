@@ -25,7 +25,7 @@
 # script again with the same arguments.
 #
 # Usage:
-#   item_generation/pubmed_cases/run_pipeline.sh --config configs/generate_paired_items_gastroenterology.yaml
+#   item_generation/pubmed_cases/run_pipeline.sh --config configs/item_generation/pubmed_paired_items_gastroenterology.yaml
 #   item_generation/pubmed_cases/run_pipeline.sh --config <cfg> --dry-run
 #   item_generation/pubmed_cases/run_pipeline.sh --config <cfg> --skip-prescreen --skip-generate
 #   item_generation/pubmed_cases/run_pipeline.sh --config <cfg> --keep-paediatric

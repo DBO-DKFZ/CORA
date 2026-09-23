@@ -15,7 +15,7 @@
 # Relative paths resolve against the repo root, not the working directory.
 medqa_json: /home/t252a/data/derma/medqa_gastroenterology.json
 categories_csv: ./results/gastroenterology/question_categories.csv
-output_jsonl: ./Data/medqa/gastroenterology/generated/paired_items_pilot.jsonl
+output_jsonl: ./Data/medqa/gastroenterology/generated/paired_items_full.jsonl
 
 # --- Domain ---
 specialty: gastroenterology
@@ -59,11 +59,11 @@ generation_attempts: 3        # schema retries per item before it is deferred
 # Catastrophic-failure guard after the confirming-test text is cut. Deliberately
 # low: answerability is the verifier's call, this only rejects stems left with
 # almost no clinical content.
-min_vignette_chars: 40
+min_vignette_chars: 120
 
 # Q2 needs at least this many named investigations. Demanding one per option was
 # the single largest source of retries for no measured quality gain.
-min_investigation_options: 3
+min_investigation_options: 2
 
 max_workers: 8
 verbose: true

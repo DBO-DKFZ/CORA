@@ -168,6 +168,10 @@ class DataLoader:
         rows = [r for r in rows if self._has_parseable_retrieved_documents(r)]
         print(f"  Excluded {before - len(rows)} rows with malformed retrieved_documents ({len(rows)} remaining)")
 
+        before = len(rows)
+        rows = [r for r in rows if self._citations_resolve(r)]
+        print(f"  Excluded {before - len(rows)} rows citing documents that were never retrieved ({len(rows)} remaining)")
+
         if self.max_used_sources is not None:
             before = len(rows)
             rows = [r for r in rows if len(parse_doc_ids(r["used_sources"])) <= self.max_used_sources]
@@ -207,6 +211,17 @@ class DataLoader:
             return False
         return isinstance(retrieved_documents, list)
 
+    @staticmethod
+    def _citations_resolve(row: dict) -> bool:
+        """Return True if every cited document id points at a retrieved document.
+
+        The answering model occasionally cites an id beyond what was retrieved (e.g. "Document ID 20"
+        with 5 documents); build_case silently drops those, which would show the AI answer with no sources.
+        """
+        n_docs = len(json.loads(row["retrieved_documents"]))
+        ids = parse_doc_ids(row.get("used_sources", ""))
+        return bool(ids) and all(1 <= i <= n_docs for i in ids)
+
     def _load_input_rows(self) -> list[dict]:
         print(f"Loading {self.input_csv} ...")
         with open(self.input_csv, newline="", encoding="utf-8") as f:
@@ -217,7 +232,7 @@ class DataLoader:
             r for r in rows
             if r.get("used_sources", "").strip()
             and r["used_sources"].strip().lower() not in ("none", "", "nan")
-            and re.search(r'\[Document', r["used_sources"])
+            and re.search(r'Document', r["used_sources"])
         ]
         print(f"  {len(valid)} rows with parseable used_sources")
         return valid
@@ -750,10 +765,14 @@ class SourceCleaner:
             return OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         elif self.provider == "together":
             return OpenAI(api_key=os.getenv("TOGETHER_API_KEY"), base_url="https://api.together.xyz/v1")
+        elif self.provider == "fireworks":
+            return OpenAI(api_key=os.getenv("FIREWORKS_API_KEY"), base_url="https://api.fireworks.ai/inference/v1")
         elif self.provider == "local":
             return OpenAI(api_key="local", base_url=local_base_url)
         else:
-            raise ValueError(f"Unknown provider {self.provider!r}. Use 'openai', 'together', or 'local'.")
+            raise ValueError(
+                f"Unknown provider {self.provider!r}. Use 'openai', 'together', 'fireworks', or 'local'."
+            )
 
     def clean(self, unique_texts: dict[str, str], key_to_question_ids: dict[str, list[str]] | None = None) -> dict[str, str]:
         """Clean all unique source texts in parallel; returns a cache keyed by SHA-256 text hash."""
@@ -799,7 +818,10 @@ class SourceCleaner:
 # ── Module-level helpers ──────────────────────────────────────────────────────
 
 def parse_doc_ids(used_sources: str) -> list[int]:
-    return [int(x) for x in re.findall(r'\[Document(?:\s+ID)?\s+(\d+)\]', used_sources or "")]
+    # Brackets are the instructed format ("[Document ID N]") but local models
+    # sometimes drop them, more often when citing a single document -- match
+    # both "[Document ID N]" and bare "Document ID N".
+    return [int(x) for x in re.findall(r'\[?Document(?:\s+ID)?\s+(\d+)\]?', used_sources or "")]
 
 
 def text_cache_key(text: str) -> str:

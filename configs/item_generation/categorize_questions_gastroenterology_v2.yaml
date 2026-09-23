@@ -1,0 +1,22 @@
+# Re-categorization of the gastro reader-study pool under the reviewed taxonomy
+# (see the change log at the top of configs/domains/gastroenterology.yaml).
+#
+# Scoped to the 1899 question_ids actually reachable by the reader-study
+# samplers (union of the MCQ arm's results_llama4_gastroenterology_rag.csv and
+# the ranking arm's results_llama4_gastroenterology_ranked_choice.csv) rather
+# than the full 18781-question pool — nothing outside that union can ever be
+# sampled.
+#
+# Writes to a NEW output_csv rather than question_categories.csv because
+# categorize_questions.py is append-only and resumable: pointed at the original
+# file it would treat all 18781 rows as done and classify nothing. Keeping them
+# separate also avoids leaving one file half on each taxonomy.
+input_json: "/home/t252a/data/derma/medqa_gastroenterology_reader_study_pool.json"
+output_csv: "results/gastroenterology/question_categories_v2.csv"
+domain_config: "configs/domains/gastroenterology.yaml"
+
+model: "claude-haiku-4-5-20251001"
+provider: "anthropic"
+
+verbose: false
+max_workers: 8

@@ -26,5 +26,5 @@ generated records, and local review outputs. Configuration files under
 Run the PubMed paired-item pipeline from the repository root:
 
 ```bash
-item_generation/pubmed_cases/run_pipeline.sh --config configs/generate_paired_items_gastroenterology.yaml
+item_generation/pubmed_cases/run_pipeline.sh --config configs/item_generation/pubmed_paired_items_gastroenterology.yaml
 ```

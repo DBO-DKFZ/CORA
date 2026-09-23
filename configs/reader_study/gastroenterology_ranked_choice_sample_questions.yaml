@@ -1,0 +1,125 @@
+# --- I/O ---
+input_csv: ./results/gastroenterology/results_llama4_gastroenterology_ranked_choice.csv
+categories_csv: ./results/gastroenterology/question_categories_cleaned.csv
+output_dir: ./reader_studies/gastroenterology/manifests_ranked_choice
+
+# --- Sampling ---
+# Pool is small and tight on incorrect cases (276 usable rows, only 22 usable incorrect
+# after used_sources filtering). At 3 x (8+2) the study draws 24 correct (9% of the 254
+# available) and 6 incorrect (27% of the 22) — a deliberately modest draw, which is what
+# lets both category_ratios and the medium-difficulty priority actually bite. Drawing much
+# more of the pool takes those levers away: at 11 x (14+2) the arm needed all 22 incorrect,
+# which pinned the incorrect mix regardless of ratios and held the medium share to ~11%.
+# The medium share rises as the draw shrinks: ~11% at 11 groups, 34% at 5, 43.3% at 3
+# (all under the old breadth weights; 56.7% at 3 with the current proportional weights).
+#
+# NOTE: two PubMed case-report cases per group are added on top of this by
+# scripts/reader_study/01b_sample_pubmed_cases.py, taking each group to 12 cases. Keep
+# that script's --n-groups in sync with n_groups here or its --merge-into will fail.
+n_groups: 4       # number of physician groups (3 physicians per group)
+n_correct: 8      # correct LLM answers per group
+n_incorrect: 2     # incorrect LLM answers per group (guaranteed per group)
+random_seed: 42
+max_workers: 8     # parallel LLM calls for source cleaning
+
+# Pool is diagnosis-only (single question_type), so stratify on disease_category alone.
+correct_strata_dimensions:
+  - disease_category
+
+incorrect_strata_dimensions:
+  - disease_category
+
+
+# --- Filtering ---
+# No hard-rated questions exist for gastro (1619 easy / 280 medium / 0 hard across the
+# 1899-question pool) — priority pool below is medium-only (~15% of the pool).
+difficulty_csv: ./results/gastroenterology/question_difficulty.csv
+priority_difficulties: [medium, hard]
+guideline_report_csv: null   # no gastro equivalent of derma's eadv_guidelines corpus
+
+exclude_visual: true    # true → exclude questions where requires_visual_reasoning is true
+max_used_sources: 6     # null → no limit; set to e.g. 5 to exclude questions with >5 used sources
+
+# Same paediatric exclusion as the MCQ arm. Currently a NO-OP here — none of this arm's
+# 277 items are paediatric-framed, because the paired-items pipeline's scope filter
+# already removed them. Wired in anyway so the two arms stay consistent and a future
+# re-export can't silently reintroduce them.
+exclude_ids_from:
+  - ./results/gastroenterology/paediatric_questions.json
+
+# Pool is diagnosis-only (ranked_choice export), and every row is a vignette.
+allowed_question_types:
+  - diagnosis
+
+allowed_question_structures:
+  - vignette
+
+
+# Study-level type mix — not used, since the pool is diagnosis-only. Leave empty.
+question_type_ratios: {}
+
+
+# Applied across disease_category. Pool-proportional (each category's share of the 272
+# usable items outside Functional Gi), so these do topic COVERAGE only; difficulty is left
+# to priority_difficulties, which works at item level. Same treatment as the MCQ arm.
+#
+# Why not weight for breadth: this pool has only 20 medium-rated items, concentrated in
+# Hepatology (9), Pancreaticobiliary (5) and Other (2). An earlier breadth weighting moved
+# budget toward Esophageal, Colorectal and IBD, which have NO medium items, so the priority
+# had nothing to pick there. Against these proportional weights it gave 43.3% medium vs
+# 56.7% (13 vs 17 of 30 cases), and ~32% vs ~42% rare (8-seed means; rare varies by seed).
+# Derma physician data also showed category barely predicts physician accuracy.
+#
+# Tradeoffs: Hepatology is ~30% of cases (it is ~28% of the pool), and 17 of the 20 medium
+# items are used, so adding groups will dilute the medium share quickly.
+#
+# Functional Gi is OMITTED -> weight 0 -> no cases (4 items, none medium or rare).
+category_ratios:
+  Hepatology: 0.276
+  Pancreaticobiliary: 0.184
+  Gastroduodenal: 0.162
+  Esophageal: 0.096
+  Gi Bleeding Vascular: 0.085
+  Colorectal: 0.066
+  Inflammatory Bowel Disease: 0.059
+  Small Bowel Malabsorption: 0.037
+  Gi Infection: 0.018
+  Other: 0.018
+
+category_first: false
+
+# Categories come from the reviewed taxonomy (2026-09-22) and are already clean
+# and distinct, so no merge is needed. Note they are Title Cased With Spaces after
+# the dedup/subcategory pass — same convention as derma — so any category_ratios
+# keys must be written that way too (Hepatology, Gi Infection, Esophageal, ...).
+category_merge_map: {}
+
+clean_sources: true     # false → skip LLM cleaning and write raw source texts
+
+# --- Model ---
+provider: fireworks      # together | openai | local
+model: "accounts/fireworks/models/minimax-m3"
+local_base_url: http://localhost:8080/v1   # only used when provider: local
+
+# --- Prompt ---
+cleaning_system_prompt: |
+  You are a medical text editor. You receive raw extracted text from a medical textbook or clinical guideline. The text may contain:
+  - Markdown headers (# Header, ## Subheader, ### Subsubheader)
+  - LaTeX-style expressions ($^{x}$, $_{y}$, $$...$$)
+  - HTML tags (<sup>, </sup>, <sub>, </sub>, <br>, etc.)
+  - Incomplete sentences at the start or end from mid-chunk extraction
+  - Excessive whitespace, line breaks, or repeated blank lines
+  - Reference markers like [1], [2], (Table 5-3), (Fig. 12), footnote numbers
+  - Inline image references: ![caption](path)
+
+  Your task: rewrite the text as clean, readable markdown that a human reader can easily evaluate.
+
+  Rules:
+  - KEEP all markdown headers (## and ###) — they are essential for navigation. If the text has no headers but contains clearly distinct sections, add appropriate ## or ### headers to label them.
+  - KEEP bullet lists (- item) and numbered lists for enumerated content such as symptoms, signs, or treatment steps
+  - KEEP **bold** for key medical terms, drug names, and diagnoses
+  - Remove all inline image references (![...](...)  lines) and their captions
+  - Remove all citation/reference markers ([1], [2], (Table 5-3), (Fig. 12), etc.)
+  - Fix spacing: one blank line between paragraphs, no trailing spaces
+  - Do NOT add new medical information or change existing content
+  - Do NOT add disclaimers, commentary, or preamble — output ONLY the cleaned markdown

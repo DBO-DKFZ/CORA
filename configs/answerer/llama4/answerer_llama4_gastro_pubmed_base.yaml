@@ -13,9 +13,13 @@
 # here - the whole point is holding the model fixed while the test set changes.
 
 # --- Input ---
+# Baseline mode ignores retrieved content and only reads this directory for its
+# question-file listing, so it can point at any retrieval arm's output over the
+# same 584-question set. Pointed at the all-collections arm now that the
+# case-reports-only arm's retrieved_docs_pubmed/ has been deleted.
 rag_mode: false
 open_ended: false
-retrieved_docs_dir: results/gastroenterology/retrieved_docs_pubmed/
+retrieved_docs_dir: results/gastroenterology/retrieved_docs_pubmed_all/
 
 # --- Model ---
 model: "bartowski/Meta-Llama-4"

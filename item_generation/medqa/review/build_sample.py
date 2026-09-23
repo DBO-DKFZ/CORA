@@ -43,7 +43,17 @@ CHECKLIST_ITEMS = [
     _CASE_REPORT_CHECKLIST[4],  # is the keyed next investigation the right next step
 ]
 
-MEDQA_JSON = "/home/t252a/data/derma/medqa_gastroenterology.json"
+MEDQA_JSON_TEMPLATE = "/home/t252a/data/derma/medqa_{specialty}.json"
+
+
+def specialty_from_input_path(input_path):
+    """Infer the specialty from the Data/medqa/<specialty>/generated/... convention."""
+    parts = Path(input_path).resolve().parts
+    if "medqa" in parts:
+        return parts[parts.index("medqa") + 1]
+    raise ValueError(
+        f"could not infer specialty from {input_path!r} -- pass --specialty explicitly"
+    )
 
 STYLE = """
 :root{
@@ -157,7 +167,7 @@ summary:focus-visible{outline:2px solid var(--accent); outline-offset:3px;}
 }
 """
 
-INTRO = """<p>These are candidate items for the gastroenterology reader study, in which a
+INTRO = """<p>These are candidate items for the {specialty} reader study, in which a
 physician answers, then sees an AI's answer, then may revise. Before we build any more of
 them, we need to know whether they are clinically sound.</p>
 
@@ -348,9 +358,10 @@ def esc(s):
     return html.escape(str(s or ""))
 
 
-def render(items):
+def render(items, specialty="gastroenterology"):
+    title = f"{specialty.capitalize()} Item Review"
     out = [
-        '<title>Gastroenterology Item Review</title>',
+        f'<title>{esc(title)}</title>',
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
         'family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&'
         'family=Source+Sans+3:wght@400;600&display=swap">',
@@ -358,10 +369,11 @@ def render(items):
         '<div class="wrap">',
         '<p class="eyebrow">Reader study &middot; candidate items</p>',
         "<h1>Do these questions hold up?</h1>",
-        '<p class="sub">Five automatically built gastroenterology items, for a clinical '
-        'sanity check. Answer them here, then press <strong>Copy my answers</strong> and '
-        'send them back. The key is at the end — please try the questions first.</p>',
-        f'<div class="intro">{INTRO}',
+        f'<p class="sub">{len(items)} automatically built {esc(specialty)} items, for a '
+        'clinical sanity check. Answer them here, then press <strong>Copy my '
+        'answers</strong> and send them back. The key is at the end — please try the '
+        'questions first.</p>',
+        f'<div class="intro">{INTRO.format(specialty=specialty)}',
         "<p><strong>What we most need your judgement on:</strong></p><ol>",
     ]
     out += [f"<li><strong>{esc(lead)}</strong> {esc(rest)}</li>"
@@ -469,7 +481,7 @@ def render(items):
     return "\n".join(out)
 
 
-def load_review_items(input_path, ids):
+def load_review_items(input_path, ids, specialty=None):
     """The items behind a review sheet, rebuilt to the current rules.
 
     Shared with build_jotform.py rather than reimplemented there:
@@ -477,9 +489,12 @@ def load_review_items(input_path, ids):
     see a different option order for the same item depending on which sheet
     reached them.
     """
+    if specialty is None:
+        specialty = specialty_from_input_path(input_path)
     rows = {r["source_question_id"]: r
             for r in (json.loads(l) for l in open(input_path, encoding="utf-8"))}
-    medqa = json.load(open(MEDQA_JSON, encoding="utf-8"))["questions"]
+    medqa_json = MEDQA_JSON_TEMPLATE.format(specialty=specialty)
+    medqa = json.load(open(medqa_json, encoding="utf-8"))["questions"]
 
     items = []
     for qid in ids:
@@ -527,11 +542,13 @@ def main():
     ap.add_argument("--input", required=True)
     ap.add_argument("--ids", nargs="+", required=True)
     ap.add_argument("--output", required=True)
+    ap.add_argument("--specialty", help="default: inferred from --input's Data/medqa/<specialty>/ path")
     args = ap.parse_args()
 
-    items = load_review_items(args.input, args.ids)
+    specialty = args.specialty or specialty_from_input_path(args.input)
+    items = load_review_items(args.input, args.ids, specialty=specialty)
 
-    Path(args.output).write_text(render(items), encoding="utf-8")
+    Path(args.output).write_text(render(items, specialty=specialty), encoding="utf-8")
     print(f"wrote {args.output} ({len(items)} cases)")
 
 
