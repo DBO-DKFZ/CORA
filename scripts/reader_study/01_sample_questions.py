@@ -10,6 +10,10 @@ Samples N cases with the following stratified sampling strategy:
 Cleans each used-source text with an LLM in parallel and writes one structured
 JSON file per physician group for upload to a reader study platform.
 
+Used by every arm. The ranking arm then extends the sample with
+01b_ranking_add_pubmed_cases.py (PubMed case reports) and
+01c_ranking_add_investigation.py (Q2 questions); 00_pipeline.py calls all three.
+
 Usage:
     python scripts/reader_study/01_sample_questions.py [--config configs/reader_study/reader_study_sample_questions.yaml]
 """
@@ -46,7 +50,7 @@ load_dotenv()
 class Config:
     input_csv: str
     categories_csv: str
-    output_dir: Path
+    output_dir: Path | None
     n_groups: int
     n_correct: int
     n_incorrect: int
@@ -83,7 +87,8 @@ class Config:
         return cls(
             input_csv=cfg["input_csv"],
             categories_csv=cfg["categories_csv"],
-            output_dir=Path(cfg["output_dir"]),
+            # Optional: 00_pipeline.py supplies it per arm via --output-dir.
+            output_dir=Path(cfg["output_dir"]) if cfg.get("output_dir") else None,
             n_groups=cfg["n_groups"],
             n_correct=cfg["n_correct"],
             n_incorrect=cfg["n_incorrect"],
@@ -1080,9 +1085,15 @@ def main():
                         help="Path to YAML config file")
     parser.add_argument("--dry-run", action="store_true",
                         help="Sample and print distributions without cleaning sources or writing files")
+    parser.add_argument("--output-dir", default=None,
+                        help="Override the config's output_dir (00_pipeline.py points this at the arm's stage folder)")
     args = parser.parse_args()
 
     cfg = Config.from_yaml(args.config)
+    if args.output_dir:
+        cfg.output_dir = Path(args.output_dir)
+    if cfg.output_dir is None and not args.dry_run:
+        parser.error(f"{args.config} has no output_dir; pass --output-dir (00_pipeline.py does this per arm)")
     random.seed(cfg.random_seed)
 
     # Load and filter data

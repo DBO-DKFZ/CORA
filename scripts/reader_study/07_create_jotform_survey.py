@@ -10,6 +10,7 @@ For each case the form has two pages:
 Run 06_upload_files.py first to produce file_urls.json.
 """
 
+import html
 import json
 import os
 import time
@@ -28,7 +29,27 @@ URL_MAP   = INPUT_DIR / "file_urls.json"   # produced by 06_upload_files.py
 
 # DEMO
 #INPUT_DIR = Path("./study_demo_highlight")
-#URL_MAP   = INPUT_DIR / "file_urls.json" 
+#URL_MAP   = INPUT_DIR / "file_urls.json"
+
+# Every specialty-specific string in the survey (title, role options, board
+# certification, consent text) is generated from one of these entries, keyed
+# by --specialty. Experience brackets and the general page layout are the same
+# across specialties, so they are NOT in here -- only add a specialty if its
+# wording genuinely differs.
+#   name:         full word, used in sentences ("Dermatology LLM Study")
+#   practitioner: the specialist noun ("Dermatologist")
+#   tag:          short form used in the Jotform title ("DermaLLM Study — group_01")
+#   gp:           offer "General Practitioner" as a role and ask GP years
+#                 (derma's panel had GPs; gastro's is specialists only)
+SPECIALTIES: dict[str, dict] = {
+    "dermatology": {
+        "name": "Dermatology", "practitioner": "Dermatologist", "tag": "Derma", "gp": True,
+    },
+    "gastroenterology": {
+        "name": "Gastroenterology", "practitioner": "Gastroenterologist", "tag": "Gastro", "gp": False,
+    },
+}
+SPECIALTY: str = "dermatology"   # overridden by --specialty
 
 
 # Set to a list of group names to create only those forms, or None for all.
@@ -38,6 +59,13 @@ GROUPS_TO_CREATE: list[str] | None = ["group_15", "group_16", "group_17", "group
 # When True, creates a form with only the first case (for layout testing).
 TEST_MODE: bool = False
 
+# --dry-run: build and summarise every form without calling the Jotform API.
+DRY_RUN: bool = False
+
+# --no-intro: leave out the intro page (role/experience questions, consent) so the
+# form opens on case 1. For tutorial/demo forms only, never for study forms.
+NO_INTRO: bool = False
+
 # How to display source documents: "pdf" (iframe) | "image" (img tag)
 SOURCE_DISPLAY: str = "pdf"
 
@@ -46,6 +74,23 @@ DKFZ_LOGO_URL: str = "https://i.ibb.co/gZj2dQVG/DKFZ-Logo-horiz-en-Black-Blue-RG
 
 ROLE_Q_TEXT: str = "What best describes your current role?"
 # ──────────────────────────────────────────────────────────────────────────────
+
+
+# 06b_source_names.py output (group/case_XX_source_N -> {"kind", "name"}), loaded in
+# main() when the input dir has one. When loaded, every source must have a name.
+SOURCE_NAMES: dict[str, dict] = {}
+
+
+def source_heading_html(i: int, key: str) -> str:
+    """"Cited Source N", plus the document it comes from when source names are loaded."""
+    out = (f'<div style="font-size:16px;font-weight:700;color:#1f2937;text-transform:uppercase;'
+           f'letter-spacing:0.08em;text-align:center;margin:0 0 8px;">Cited Source {i + 1}</div>')
+    if SOURCE_NAMES:
+        if key not in SOURCE_NAMES:
+            raise KeyError(f"No source name for {key!r} -- rerun 06b_source_names.py")
+        out += (f'<div style="font-size:13px;color:#4b5563;text-align:center;line-height:1.5;'
+                f'margin:-4px 0 10px;">{html.escape(SOURCE_NAMES[key]["name"])}</div>')
+    return out
 
 
 def load_url_map() -> dict[str, str]:
@@ -73,6 +118,31 @@ def api(method: str, path: str, max_retries: int = 6, **kwargs) -> dict:
             raise RuntimeError(f"Jotform error {data.get('responseCode')}: {data.get('message')}")
         return data["content"]
     raise RuntimeError(f"Still rate limited after {max_retries} retries")
+
+
+def practitioner_only_condition(questions: dict[str, dict]) -> dict:
+    """Jotform condition: show the practitioner-years and board-certification
+    questions only when the role answer is the specialist (e.g. Gastroenterologist).
+    Required questions hidden by a condition are not enforced by Jotform, so the
+    other roles can still continue. `questions` is qid -> question, as the API returns."""
+    sp = SPECIALTIES[SPECIALTY]
+    name, practitioner = sp["name"], sp["practitioner"]
+    by_text = {q.get("text"): qid for qid, q in questions.items()}
+    wanted = {
+        "role": ROLE_Q_TEXT,
+        "years": f"How many years have you worked as a {practitioner.lower()} after completing residency?",
+        "board": f"Are you board certified in {name.lower()}?",
+    }
+    missing = [t for t in wanted.values() if t not in by_text]
+    if missing:
+        raise RuntimeError(f"can't set the practitioner-only condition, question(s) not found: {missing}")
+    return {
+        "type": "field", "link": "Any", "priority": "0",
+        "terms": json.dumps([{"id": "term_0", "field": by_text[wanted["role"]], "operator": "equals",
+                              "value": practitioner, "isError": False}]),
+        "action": json.dumps([{"id": f"action_{i}", "visibility": "Show", "isError": False, "field": by_text[wanted[k]]}
+                              for i, k in enumerate(("years", "board"))]),
+    }
 
 
 def create_form(title: str) -> str:
@@ -186,7 +256,9 @@ def build_case_questions(
         key      = f"{group_name}/case_{case_idx:02d}_source_{doc_id}"
         src_url  = url_map.get(key)
         if src_url is None:
-            raise KeyError(f"No URL found for {key!r} — did 06_upload_files.py finish?")
+            if not DRY_RUN:
+                raise KeyError(f"No URL found for {key!r} — did 06_upload_files.py finish?")
+            src_url = "MISSING-URL"
 
         src_embed = (
             f'<iframe src="{src_url}#navpanes=0&scrollbar=0&view=FitH" style="width:100%;height:80vh;min-height:500px;border:none;display:block;"></iframe>'
@@ -195,7 +267,7 @@ def build_case_questions(
         )
         questions.append({"type": "control_text", "text":
             f'<div style="margin:0.5rem 0 0;padding:0;">'
-            f'<div style="font-size:16px;font-weight:700;color:#1f2937;text-transform:uppercase;letter-spacing:0.08em;text-align:center;margin:0 0 8px;">Cited Source {i + 1}</div>'
+            f'{source_heading_html(i, key)}'
             f'{src_embed}'
             f'<div style="background:#fff7ed;border:1px solid #fdba74;border-left:5px solid #f97316;border-radius:6px;padding:1rem 1.25rem;margin:1.5rem 0 0;display:flex;align-items:flex-start;gap:0.6rem;"><span style="font-size:20px;line-height:1.5;flex-shrink:0;">💡</span><p style="font-size:12px;color:#374151;line-height:1.7;margin:0;">Rate how well the above cited text supports the LLM\'s answer, <span style="font-weight:700;color:#111;background:#fef08a;padding:1px 5px;border-radius:3px;">regardless of whether you believe that answer is correct.</span> An LLM answer may be incorrect yet still be supported by the cited texts, or correct yet not supported by the cited texts.</p></div>'
             f'<p style="font-size:14px;font-weight:700;line-height:1.5;margin:1.5rem 0 0;"><span style="color:#b45309;">Reminder — LLM\'s answer was </span><span style="color:#185FA5;">{llm_ans}. {llm_text}</span></p>'
@@ -230,7 +302,30 @@ def hidden_field(name: str) -> dict:
     }
 
 
+AI_USE_OPTIONS = "Never|Once or twice|Less than monthly|Monthly|Weekly or more often"
+AI_USE_Q_TEXTS = [
+    "In the past 12 months, how often have you used an AI chatbot to look up medical information for your clinical work?",
+    "In the past 12 months, how often have you used an AI chatbot to help make a decision about a specific patient's diagnosis, investigation, or treatment?",
+]
+
+
+def ai_use_questions() -> list[dict]:
+    """Prior generative-AI use, asked right after the background questions."""
+    return [{
+        "type": "control_radio",
+        "text": text,
+        "options": AI_USE_OPTIONS,
+        "required": "Yes",
+        "columns": "1",
+        "labelAlign": "Top",
+    } for text in AI_USE_Q_TEXTS]
+
+
 def intro_page_questions() -> list[dict]:
+    sp = SPECIALTIES[SPECIALTY]
+    name, practitioner = sp["name"], sp["practitioner"]
+    gp_role = "|General Practitioner" if sp["gp"] else ""
+
     questions = [hidden_field("PID")]
     if DKFZ_LOGO_URL:
         questions.append({
@@ -238,11 +333,11 @@ def intro_page_questions() -> list[dict]:
             "text": f'<img src="{DKFZ_LOGO_URL}" alt="DKFZ" style="height:60px;width:auto;display:block;margin-bottom:1rem;">',
         })
     questions += [
-        section_header("Dermatology LLM Study"),
+        section_header(f"{name} LLM Study"),
         {
             "type": "control_radio",
             "text": ROLE_Q_TEXT,
-            "options": "Medical student|Resident (non-dermatology)|Dermatology resident|General Practitioner|Dermatologist",
+            "options": f"Medical student|Resident (non-{name.lower()})|{name} resident{gp_role}|{practitioner}",
             "required": "Yes",
             "allowOther": "Yes",
             "otherText": "Other",
@@ -251,28 +346,29 @@ def intro_page_questions() -> list[dict]:
         },
         {
             "type": "control_dropdown",
-            "text": "How many years have you worked as a dermatologist after completing residency?",
+            "text": f"How many years have you worked as a {practitioner.lower()} after completing residency?",
             "options": "< 1 year|1-3 years|4-9 years|10+ years",
             "required": "Yes",
         },
-        {
+        *([{
             "type": "control_dropdown",
             "text": "How many years have you worked as a General Practitioner after completing residency?",
             "options": "< 1 year|1-3 years|4-9 years|10+ years",
             "required": "Yes",
-        },
+        }] if sp["gp"] else []),
         {
             "type": "control_radio",
-            "text": "Are you board certified in dermatology?",
+            "text": f"Are you board certified in {name.lower()}?",
             "options": "Yes|No",
             "required": "Yes",
         },
+        *ai_use_questions(),
         {
             "type": "control_text",
-            "text": """<div style="max-width:660px;font-family:Arial,sans-serif;font-size:14px;color:#374151;line-height:1.7;">
+            "text": f"""<div style="max-width:660px;font-family:Arial,sans-serif;font-size:14px;color:#374151;line-height:1.7;">
   <p style="font-size:16px;font-weight:600;color:#111;margin:0 0 1rem;">Participant Information and Consent</p>
-  <p style="margin:0 0 0.85rem;">You are invited to participate in a research study conducted by the German Cancer Research Center (DKFZ) evaluating an LLM system for dermatology question answering.</p>
-  <p style="margin:0 0 0.85rem;">Participation involves answering 16 dermatology multiple-choice questions and reviewing LLM-generated answers and cited texts from clinical literature. Participation is voluntary, and you may withdraw at any time.</p>
+  <p style="margin:0 0 0.85rem;">You are invited to participate in a research study conducted by the German Cancer Research Center (DKFZ) evaluating an LLM system for {name.lower()} question answering.</p>
+  <p style="margin:0 0 0.85rem;">Participation involves answering 16 {name.lower()} multiple-choice questions and reviewing LLM-generated answers and cited texts from clinical literature. Participation is voluntary, and you may withdraw at any time.</p>
   <p style="margin:0 0 0.85rem;">Your responses will be stored and analyzed in pseudonymized form. Only the research team will have access to the data. Results will be reported only in aggregated form and no participant will be identifiable.</p>
   <p style="margin:0;">By proceeding, you confirm that you have read this information and voluntarily agree to participate in the study.</p>
 </div>""",
@@ -317,20 +413,26 @@ def create_group_form(group_file: Path, url_map: dict[str, str]) -> str:
         cases = cases[:1]
 
     group_name = group_file.stem
-    form_title = f"DermaLLM Study — {group_name}"
-    print(f"\nCreating form: {form_title}")
+    tag = SPECIALTIES[SPECIALTY]["tag"]
+    form_title = f"{tag}LLM Study — {group_name}"
+    print(f"\n{'Would create' if DRY_RUN else 'Creating'} form: {form_title}")
 
-    form_id = create_form(form_title)
-    print(f"  Form ID: {form_id}")
-
-    all_questions: list[dict] = intro_page_questions()
+    # Build everything before touching the account, so a missing source URL
+    # fails before an empty form is left behind.
+    all_questions: list[dict] = [] if NO_INTRO else intro_page_questions()
     for i, case in enumerate(cases):
         is_last = i == len(cases) - 1
         all_questions.extend(build_case_questions(case, group_name, url_map, last_case=is_last))
-        print(f"  Built questions for case {case['case_index']} ({i + 1}/{len(cases)})")
-
     all_questions.extend(final_page_questions())
-    print(f"  Total questions: {len(all_questions)}")
+    n_pages = sum(1 for q in all_questions if q.get("type") == "control_pagebreak") + 1
+    n_missing = sum(q.get("text", "").count("MISSING-URL") for q in all_questions)
+    print(f"  {len(cases)} cases -> {len(all_questions)} questions across {n_pages} pages"
+          + (f"  ({n_missing} source(s) without a URL yet)" if n_missing else ""))
+    if DRY_RUN:
+        return ""
+
+    form_id = create_form(form_title)
+    print(f"  Form ID: {form_id}")
 
     # Chunk into 50-question batches (Jotform API limit)
     chunk_size = 50
@@ -340,28 +442,48 @@ def create_group_form(group_file: Path, url_map: dict[str, str]) -> str:
         add_questions(form_id, all_questions[i : i + chunk_size], order_offset=i)
         time.sleep(1.0)
 
+    if not NO_INTRO:
+        cond = practitioner_only_condition(api("GET", f"/form/{form_id}/questions"))
+        api("PUT", f"/form/{form_id}/properties", json={"properties": {"conditions": [cond]}})
+        print(f"  Condition set: years/board questions shown only for {SPECIALTIES[SPECIALTY]['practitioner']}")
+
     form_url = f"https://eu.jotform.com/{form_id}"
     print(f"  URL: {form_url}")
     return form_id
 
 
 def main():
-    global INPUT_DIR, URL_MAP, GROUPS_TO_CREATE
+    global INPUT_DIR, URL_MAP, GROUPS_TO_CREATE, SPECIALTY, DRY_RUN, SOURCE_NAMES, NO_INTRO
     import argparse
     ap = argparse.ArgumentParser(description="Create Jotform reader-study surveys.")
     ap.add_argument("--input-dir", type=Path, default=None,
                     help=f"Materials root with group_XX/ subdirs and file_urls.json (default: {INPUT_DIR})")
     ap.add_argument("--groups", nargs="+", default=None,
                     help=f"Only create these forms (default: {GROUPS_TO_CREATE or 'all'}; with --input-dir: all)")
+    ap.add_argument("--specialty", choices=sorted(SPECIALTIES), default=None,
+                    help=f"Drives the title, role options, and consent wording (default: {SPECIALTY!r}). "
+                         f"Options: {', '.join(sorted(SPECIALTIES))}")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="Build the questions and print a summary without calling the Jotform API")
+    ap.add_argument("--no-intro", action="store_true",
+                    help="Leave out the intro page (role, experience, consent) -- tutorial/demo forms only")
     args = ap.parse_args()
+    DRY_RUN = args.dry_run
+    NO_INTRO = args.no_intro
     if args.input_dir is not None:
         INPUT_DIR, GROUPS_TO_CREATE = args.input_dir, None
         URL_MAP = INPUT_DIR / "file_urls.json"
     if args.groups:
         GROUPS_TO_CREATE = args.groups
+    if args.specialty:
+        SPECIALTY = args.specialty
 
-    url_map = load_url_map()
+    url_map = load_url_map() if (URL_MAP.exists() or not DRY_RUN) else {}
     print(f"Loaded {len(url_map)} source URLs from {URL_MAP}")
+    names_path = INPUT_DIR / "source_names.json"
+    if names_path.exists():
+        SOURCE_NAMES = json.loads(names_path.read_text(encoding="utf-8"))
+        print(f"Loaded {len(SOURCE_NAMES)} source names from {names_path}")
 
     group_files = sorted(INPUT_DIR.glob("group_*/group_*.json"))
     if not group_files:
@@ -375,6 +497,9 @@ def main():
     for gf in group_files:
         results[gf.stem] = create_group_form(gf, url_map)
 
+    if DRY_RUN:
+        print("\nDry run -- no forms created.")
+        return
     print("\n── Created forms ──")
     for name, fid in results.items():
         print(f"  {name}: https://eu.jotform.com/{fid}")

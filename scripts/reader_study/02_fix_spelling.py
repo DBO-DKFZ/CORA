@@ -11,6 +11,11 @@ Replies are cached in <input-dir>/spelling_cache.json keyed on the exact text, s
 a --dry-run followed by a live run (or a re-run after an interruption) makes no
 repeat API calls. Live runs also write every accepted/rejected edit to
 <input-dir>/spelling_edits_log.json as a record of what was changed.
+
+With --output-dir the input is left untouched and every group file is written to
+the output folder instead (edits applied, no backups needed); the edits log goes
+there too. --cache-dir moves the reply cache (00_pipeline.py keeps it outside the
+stage folders, so redoing the stage doesn't pay for the calls again).
 """
 
 import argparse
@@ -199,7 +204,12 @@ def main():
     )
     parser.add_argument("--model", default=MODEL, help=f"OpenAI model (default: {MODEL})")
     parser.add_argument("--max-workers", type=int, default=MAX_WORKERS)
+    parser.add_argument("--output-dir", default=None,
+                        help="Write corrected copies here instead of editing --input-dir in place")
+    parser.add_argument("--cache-dir", default=None,
+                        help="Where spelling_cache.json lives (default: --input-dir)")
     args = parser.parse_args()
+    log_dir = args.output_dir or args.input_dir
 
     pattern = (
         os.path.join(args.input_dir, args.group, f"{args.group}.json")
@@ -211,13 +221,14 @@ def main():
         print(f"No files found matching: {pattern}")
         return
 
-    backup_dir = None if args.no_backup or args.dry_run else args.backup_dir
+    backup_dir = None if args.no_backup or args.dry_run or args.output_dir else args.backup_dir
     mode = "DRY RUN" if args.dry_run else "LIVE"
     groups = {path: _load_json(path, []) for path in files}
     n_cases = sum(len(cases) for cases in groups.values())
 
     # ── Ask the model (cached) ───────────────────────────────────────────────
-    cache_path = os.path.join(args.input_dir, "spelling_cache.json")
+    os.makedirs(args.cache_dir or args.input_dir, exist_ok=True)
+    cache_path = os.path.join(args.cache_dir or args.input_dir, "spelling_cache.json")
     cache: dict[str, list[dict]] = _load_json(cache_path, {})
     cache_lock = threading.Lock()
     todo = {
@@ -247,7 +258,11 @@ def main():
 
     # ── Apply ────────────────────────────────────────────────────────────────
     total_changed = total_rejected = 0
-    full_log = _load_json(os.path.join(args.input_dir, "spelling_edits_log.json"), {})
+    full_log = _load_json(os.path.join(log_dir, "spelling_edits_log.json"), {})
+    # In --output-dir mode a partial folder would look finished, so write nothing
+    # until every case has a reply (they're cached; a re-run only retries the rest).
+    if args.output_dir and failed and not args.dry_run:
+        raise SystemExit(f"{failed} request(s) failed -- nothing written to {args.output_dir}; re-run to retry them")
     for path, cases in groups.items():
         changed = 0
         for entry in cases:
@@ -268,7 +283,11 @@ def main():
                     entry["question"] = corrected["question"]
                     entry["answer_options"] = corrected["answer_options"]
 
-        if not args.dry_run and changed > 0:
+        if args.output_dir and not args.dry_run:
+            out = os.path.join(args.output_dir, os.path.relpath(path, args.input_dir))
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            _save_json(out, cases)  # every file, changed or not: the stage folder must be complete
+        elif not args.dry_run and changed > 0:
             if backup_dir:
                 backup_path = os.path.join(backup_dir, os.path.relpath(path))
                 os.makedirs(os.path.dirname(backup_path), exist_ok=True)
@@ -278,7 +297,7 @@ def main():
         total_changed += changed
 
     if not args.dry_run and total_changed:
-        _save_json(os.path.join(args.input_dir, "spelling_edits_log.json"), full_log)
+        _save_json(os.path.join(log_dir, "spelling_edits_log.json"), full_log)
 
     verb = "would be modified" if args.dry_run else "modified"
     print(f"\nDone. {total_changed} question(s) {verb} across {len(files)} file(s); "

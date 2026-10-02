@@ -235,6 +235,8 @@ fairness
 reader_studies/*/manifests*/
 reader_studies/*/materials*/
 reader_studies/*/backups/
+reader_studies/*/mcq/
+reader_studies/*/ranking/
 pubmed_derma
 pubmed_gastro
 plots

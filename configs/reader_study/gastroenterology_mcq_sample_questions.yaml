@@ -1,16 +1,16 @@
 # --- I/O ---
 # MCQ arm: unmodified MedQA items (original 4 options, no cut stem, no investigation
-# question), for replicating the earlier published result. See gastroenterology_ranked_choice_
-# sample_questions.yaml for the other arm (diagnosis-only, pipeline-built ranking items).
+# question), for replicating the earlier published result. See
+# gastroenterology_ranking_sample_questions.yaml for the other arm (diagnosis-only,
+# pipeline-built ranking items). Run through 00_pipeline.py with arms/gastroenterology_mcq.yaml,
+# which also sets where the sample is written (mcq/1_sampled).
 input_csv: ./results/gastroenterology/results_llama4_gastroenterology_rag.csv
 categories_csv: ./results/gastroenterology/question_categories_cleaned.csv
-output_dir: ./reader_studies/gastroenterology/manifests_mcq
 
 # --- Sampling ---
 # Pool is comfortable here (1095 usable rows after the paediatric exclusion, vs the
-# ranked_choice arm's 276) so nothing below is capacity-bound. 5 groups here against the
-# ranked_choice arm's 3 gives a 62.5% / 37.5% physician split, approximating the intended
-# 2/3 MCQ : 1/3 ranking design.
+# ranking arm's 276) so nothing below is capacity-bound. Group counts in both arms are
+# chosen for question coverage; groups need not each be filled with 3 physicians.
 # The draw is only 80 of 1095 usable (7%), which is what keeps the medium-difficulty
 # priority effective at 85.0% — drawing a larger share of the pool would erode it.
 n_groups: 5       # number of physician groups (3 physicians per group)

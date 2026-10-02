@@ -162,6 +162,14 @@ def section_header(text: str) -> dict:
     }
 
 
+def hidden_field(name: str) -> dict:
+    return {
+        "type": "control_hidden",
+        "text": name,
+        "name": name,
+    }
+
+
 def free_text(html: str) -> dict:
     return {"type": "control_text", "text": html}
 

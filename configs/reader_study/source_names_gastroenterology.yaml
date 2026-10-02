@@ -1,0 +1,88 @@
+# Display names for cited sources in the gastroenterology reader-study forms,
+# keyed by the vector store's document_title (guidelines) or book_title (books).
+# 06b_source_names.py looks each cited source up here; case reports need no entry
+# (their title, journal and year come from the vector store).
+#
+# Names are the documents' own titles, with footnote marks removed. The year is
+# the one in the file name; entries without a year had none there (not guessed).
+# Where a title doesn't name its society, "(British Society of Gastroenterology)"
+# is added in brackets, since the reader would otherwise not know the issuer.
+#
+# Books: `chapters: true` adds "Chapter N: <title>", found from the cited text's
+# position in the book file (chapters start with "# CHAPTER N" then "# <title>").
+
+books:
+  Yamadas_Handbook_of_Gastroenterology:
+    name: "Yamada's Handbook of Gastroenterology, 4th edition (2020)"
+    chapters: true
+
+guidelines:
+  # ── BSG (British Society of Gastroenterology) ──────────────────────────────
+  BSG_AASLD_Position_Statement_Cirrhosis_2026: "British Society of Gastroenterology position statement on the American Association for the Study of Liver Disease practice guidance on risk stratification and management of portal hypertension and varices in cirrhosis (2026)"
+  BSG_Acute_Lower_GI_Bleeding_2019: "Diagnosis and management of acute lower gastrointestinal bleeding: guidelines from the British Society of Gastroenterology (2019)"
+  BSG_Acute_and_Chronic_GI_Symptoms_in_Cancer_2024: "British Society of Gastroenterology practice guidance on the management of acute and chronic gastrointestinal symptoms and complications as a result of treatment for cancer (2024)"
+  BSG_Addendum_Antiplatelet_Agents_Endoscopy_2024: "Addendum to BSG/ESGE Endoscopy in patients on antiplatelet or anticoagulant therapy guideline 2021 (2024)"
+  BSG_BASL_Quality_Standards_Alcohol_Related_Liver_Disease: "Quality standards for the management of alcohol-related liver disease: consensus recommendations from the British Association for the Study of the Liver and British Society of Gastroenterology ARLD special interest group"
+  BSG_Best_Practice_Upper_GI_Endoscopy_2025: "British Society of Gastroenterology and Association of Upper Gastrointestinal Surgeons of Great Britain and Ireland guidance on best practice for upper gastrointestinal endoscopy (2025)"
+  BSG_Childhood_Liver_Diseases_Transition_to_Adult_Care_2024: "UK guideline on the transition and management of childhood liver diseases in adulthood (2024)"
+  BSG_Colorectal_Polyps_Limited_Life_Expectancy_2025: "BSG/ACPGBI guidance on the management of colorectal polyps in patients with limited life expectancy (2025)"
+  BSG_Consensus_Guideline_Genomic_Diagnosis_Monogenic_IBD: "Genomic diagnosis and care co-ordination for monogenic inflammatory bowel disease in children and adults: consensus guideline on behalf of the British Society of Gastroenterology and British Society of Paediatric Gastroenterology, Hepatology and Nutrition"
+  BSG_Diagnostic_Yield_Symptomatic_Gastroscopy_2024: "Diagnostic yield from symptomatic gastroscopy in the UK: British Society of Gastroenterology analysis using data from the National Endoscopy Database (2024)"
+  BSG_Guidelines_Abnormal_Liver_Blood_Tests: "Guidelines on the management of abnormal liver blood tests (British Society of Gastroenterology)"
+  BSG_Guidelines_Adult_Coeliac_Disease_2025: "The 2026 British Society of Gastroenterology guidelines on the diagnosis and management of adult coeliac disease"
+  BSG_Guidelines_Cholangiocarcinoma: "British Society of Gastroenterology guidelines for the diagnosis and management of cholangiocarcinoma"
+  BSG_Guidelines_Colorectal_Surveillance_in_IBD_2025: "British Society of Gastroenterology guidelines on colorectal surveillance in inflammatory bowel disease (2025)"
+  BSG_Guidelines_Hepatocellular_Carcinoma_in_Adults_2023: "British Society of Gastroenterology guidelines for the management of hepatocellular carcinoma in adults (2023)"
+  BSG_Guidelines_Iron_Deficiency_Anaemia_in_Adults: "British Society of Gastroenterology guidelines for the management of iron deficiency anaemia in adults"
+  BSG_Guidelines_TIPSS_2020: "Transjugular intrahepatic portosystemic stent-shunt in the management of portal hypertension (British Society of Gastroenterology, 2020)"
+  BSG_Hereditary_Colorectal_Cancer_2020: "Guidelines for the management of hereditary colorectal cancer from the British Society of Gastroenterology (BSG)/Association of Coloproctology of Great Britain and Ireland (ACPGBI)/United Kingdom Cancer Genetics Group (UKCGG) (2020)"
+  BSG_LAG_Alcohol_Related_Liver_Disease_Transplantation_2021: "Liver transplantation for alcohol-related liver disease in the UK: revised UK Liver Advisory Group recommendations for referral (2021)"
+  BSG_Role_of_FIT_in_Iron_Deficiency_Anaemia_2025: "British Society of Gastroenterology (BSG) and Association of Coloproctology of Great Britain and Ireland (ACPGBI) guidelines on the role of faecal immunochemical testing (FIT) in the endoscopic investigation of iron deficiency anaemia (2025)"
+  BSG_UK_Guidelines_Oesophageal_Dilatation_2017: "UK guidelines on oesophageal dilatation in clinical practice (British Society of Gastroenterology, 2017)"
+
+  # ── EASL (European Association for the Study of the Liver) ─────────────────
+  EASL_EASD_EASO_Guidelines_MASLD_2024: "EASL-EASD-EASO Clinical Practice Guidelines on the management of metabolic dysfunction-associated steatotic liver disease (MASLD) (2024)"
+  EASL_Guideline_Occupational_Liver_Diseases_2019: "EASL Clinical Practice Guideline: Occupational liver diseases (2019)"
+  EASL_Guidelines_Acute_Fulminant_Liver_Failure_2017: "EASL Clinical Practical Guidelines on the management of acute (fulminant) liver failure (2017)"
+  EASL_Guidelines_Acute_on_Chronic_Liver_Failure_2023: "EASL Clinical Practice Guidelines on acute-on-chronic liver failure (2023)"
+  EASL_Guidelines_Alcohol_Related_Liver_Disease_2018: "EASL Clinical Practice Guidelines: Management of alcohol-related liver disease (2018)"
+  EASL_Guidelines_Autoimmune_Hepatitis_2025: "EASL Clinical Practice Guidelines on the management of autoimmune hepatitis (2025)"
+  EASL_Guidelines_Benign_Liver_Tumours_2016: "EASL Clinical Practice Guidelines on the management of benign liver tumours (2016)"
+  EASL_Guidelines_Bleeding_and_Thrombosis_in_Cirrhosis_2022: "EASL Clinical Practice Guidelines on prevention and management of bleeding and thrombosis in patients with cirrhosis (2022)"
+  EASL_Guidelines_Cystic_Liver_Diseases_2022: "EASL Clinical Practice Guidelines on the management of cystic liver diseases (2022)"
+  EASL_Guidelines_Decompensated_Cirrhosis_2018: "EASL Clinical Practice Guidelines for the management of patients with decompensated cirrhosis (2018)"
+  EASL_Guidelines_Drug_Induced_Liver_Injury_2019: "EASL Clinical Practice Guidelines: Drug-induced liver injury (2019)"
+  EASL_Guidelines_Extrahepatic_Abdominal_Surgery_in_Cirrhosis_2025: "EASL Clinical Practice Guidelines on extrahepatic abdominal surgery in patients with cirrhosis and advanced chronic liver disease (2025)"
+  EASL_Guidelines_Extrahepatic_Cholangiocarcinoma_2025: "EASL Clinical Practice Guidelines on the management of extrahepatic cholangiocarcinoma (2025)"
+  EASL_Guidelines_Gallstones_2016: "EASL Clinical Practice Guidelines on the prevention, diagnosis and treatment of gallstones (2016)"
+  EASL_Guidelines_Genetic_Cholestatic_Liver_Diseases_2024: "EASL Clinical Practice Guidelines on genetic cholestatic liver diseases (2024)"
+  EASL_Guidelines_Haemochromatosis_2022: "EASL Clinical Practice Guidelines on haemochromatosis (2022)"
+  EASL_Guidelines_Hepatic_Encephalopathy_2022: "EASL Clinical Practice Guidelines on the management of hepatic encephalopathy (2022)"
+  EASL_Guidelines_Hepatitis_B_2017: "EASL 2017 Clinical Practice Guidelines on the management of hepatitis B virus infection"
+  EASL_Guidelines_Hepatitis_Delta_2023: "EASL Clinical Practice Guidelines on hepatitis delta virus (2023)"
+  EASL_Guidelines_Hepatitis_E_2018: "EASL Clinical Practice Guidelines on hepatitis E virus infection (2018)"
+  EASL_Guidelines_Hepatocellular_Carcinoma_2024: "EASL Clinical Practice Guidelines on the management of hepatocellular carcinoma (2024)"
+  EASL_Guidelines_Liver_Diseases_in_Pregnancy_2023: "EASL Clinical Practice Guidelines on the management of liver diseases in pregnancy (2023)"
+  EASL_Guidelines_Liver_Transplantation_2024: "EASL Clinical Practice Guidelines on liver transplantation (2024)"
+  EASL_Guidelines_Non_Invasive_Tests_Liver_Disease_2021: "EASL Clinical Practice Guidelines on non-invasive tests for evaluation of liver disease severity and prognosis – 2021 update"
+  EASL_Guidelines_Nutrition_in_Chronic_Liver_Disease_2019: "EASL Clinical Practice Guidelines on nutrition in chronic liver disease (2019)"
+  EASL_Guidelines_Primary_Biliary_Cholangitis_2017: "EASL Clinical Practice Guidelines: The diagnosis and management of patients with primary biliary cholangitis (2017)"
+  EASL_Guidelines_Sclerosing_Cholangitis_2022: "EASL Clinical Practice Guidelines on sclerosing cholangitis (2022)"
+  EASL_Guidelines_TIPS_2025: "EASL Clinical Practice Guidelines on TIPS (2025)"
+  EASL_Guidelines_Vascular_Diseases_of_the_Liver_2025: "EASL Clinical Practice Guidelines on vascular diseases of the liver (2025)"
+  EASL_ILCA_Guidelines_Intrahepatic_Cholangiocarcinoma_2023: "EASL-ILCA Clinical Practice Guidelines on the management of intrahepatic cholangiocarcinoma (2023)"
+  EASL_Position_Paper_Follow_Up_After_HCV_Cure_2024: "EASL position paper on clinical follow-up after HCV cure (2024)"
+  EASL_Recommendations_Hepatitis_C_Final_Update_2020: "EASL recommendations on treatment of hepatitis C: Final update of the series (2020)"
+
+  # ── UEG (United European Gastroenterology) ─────────────────────────────────
+  UEG_Consensus_Malabsorption_Part1_Definitions_and_Diagnosis_2025: "European Consensus on Malabsorption (UEG and partner societies). Part 1: Definitions, Clinical Phenotypes, and Diagnostic Testing for Malabsorption (2025)"
+  # The document's own heading has no part title; "Part 2: Screening and Nutrition" is from the file name.
+  UEG_Consensus_Malabsorption_Part2_Screening_and_Nutrition_2025: "European Consensus on Malabsorption (UEG and partner societies). Part 2: Screening and Nutrition (2025)"
+  UEG_German_Guideline_Diverticular_Disease_Part1_Epidemiology_2022: "German guideline diverticular disease/diverticulitis. Part I: Methods, pathogenesis, epidemiology, clinical characteristics (definitions), natural course, diagnosis and classification (2022)"
+  UEG_German_Guideline_Diverticular_Disease_Part2_Treatment_2022: "German guideline diverticular disease/diverticulitis. Part II: Conservative, interventional and surgical management (2022)"
+  UEG_German_Guideline_Esophageal_Cancer_2024: "Updated German guideline on diagnosis and treatment of squamous cell carcinoma and adenocarcinoma of the esophagus (2024)"
+  UEG_Guideline_13C_Breath_Tests_2021: "European guideline on indications, performance and clinical impact of 13C-breath tests in adult and pediatric patients: An EAGEN, ESNM, and ESPGHAN consensus, supported by EPC (2021)"
+  UEG_Guideline_Hydrogen_and_Methane_Breath_Tests_2022: "European guideline on indications, performance, and clinical impact of hydrogen and methane breath tests in adult and pediatric patients (2022)"
+  UEG_Guideline_Microscopic_Colitis_2021: "European guidelines on microscopic colitis: United European Gastroenterology and European Microscopic Colitis Group statements and recommendations (2021)"
+  UEG_Guidelines_Pain_Management_Acute_Pancreatitis_2026: "European Interdisciplinary Guidelines on Pain Management in Acute Pancreatitis: UEG, EPC, EDS, ESDO, EAGEN, ESPGHAN, ESGAR, and ESPCG Evidence-Based Recommendations (2026)"
+  UEG_Guidelines_Pancreatic_Exocrine_Insufficiency_2025: "European guidelines for the diagnosis and treatment of pancreatic exocrine insufficiency: UEG, EPC, EDS, ESPEN, ESPGHAN, ESDO, and ESPCG evidence-based recommendations (2025)"

@@ -10,8 +10,8 @@ Writes one JSON per group in the same case format 01_sample_questions.py emits,
 so the files can be concatenated into that script's manifests.
 
 Usage:
-    python scripts/reader_study/01b_sample_pubmed_cases.py --dry-run
-    python scripts/reader_study/01b_sample_pubmed_cases.py \\
+    python scripts/reader_study/01b_ranking_add_pubmed_cases.py --dry-run
+    python scripts/reader_study/01b_ranking_add_pubmed_cases.py \\
         --merge-into reader_studies/gastroenterology/manifests_ranked_choice
 """
 
@@ -61,7 +61,7 @@ def main() -> None:
                    default=REPO_ROOT / "results/gastroenterology/results_llama4_gastroenterology_pubmed_ranked_choice.csv")
     p.add_argument("--output-dir", type=Path,
                    default=REPO_ROOT / "reader_studies/gastroenterology/manifests_ranked_choice_pubmed")
-    # Must match n_groups in gastroenterology_ranked_choice_sample_questions.yaml, or
+    # Must match n_groups in gastroenterology_ranking_sample_questions.yaml (00_pipeline.py passes it), or
     # --merge-into will fail on the groups that don't exist there.
     p.add_argument("--n-groups", type=int, default=3)
     p.add_argument("--n-correct", type=int, default=1, help="AI-correct cases per group")
@@ -145,7 +145,11 @@ def main() -> None:
                 raise SystemExit(f"--merge-into target missing: {target}")
             existing = json.loads(target.read_text(encoding="utf-8"))
             added = json.loads((args.output_dir / f"group_{g:02d}" / f"group_{g:02d}.json").read_text(encoding="utf-8"))
+            # Shuffle so the PMC cases don't always sit at the end of the form,
+            # where position (fatigue, practice with the AI) would be confounded
+            # with case source.
             merged = existing + added
+            random.shuffle(merged)
             for i, case in enumerate(merged, start=1):
                 case["case_index"] = i
             target.write_text(json.dumps(merged, indent=2, ensure_ascii=False), encoding="utf-8")

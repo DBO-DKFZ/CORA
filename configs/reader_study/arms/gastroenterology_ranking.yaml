@@ -1,0 +1,59 @@
+# Gastroenterology ranking arm: physicians rank the diagnosis options before and
+# after seeing the AI, then answer a Q2 next-investigation question (no AI
+# answer for Q2). Cases are pipeline-built MedQA items plus PubMed case reports.
+#
+# Run with scripts/reader_study/00_pipeline.py:
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/gastroenterology_ranking.yaml status
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/gastroenterology_ranking.yaml next          # repeat until done
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/gastroenterology_ranking.yaml redo <step>   # redo a step
+
+arm: ranking
+specialty: gastroenterology
+workdir: reader_studies/gastroenterology/ranking
+
+# Sampling (step 01): the MedQA-derived cases. n_groups comes from this file and
+# is passed to the PubMed step automatically, so the two can't drift apart.
+sample:
+  config: configs/reader_study/gastroenterology_ranking_sample_questions.yaml
+
+# PubMed case reports added to every group (step 01b, merged into the same
+# folder). 1 AI-correct + 1 AI-incorrect per group.
+pubmed:
+  input_csv: results/gastroenterology/results_llama4_gastroenterology_pubmed_ranked_choice.csv
+  n_correct: 1
+  n_incorrect: 1
+
+# Q2 investigation questions (step 01c), joined from the paired-items files.
+investigation:
+  medqa_paired: Data/medqa/gastroenterology/generated/paired_items_full.jsonl
+  pubmed_paired: Data/pubmed_cases/gastroenterology/generated/paired_items_lengthfix_full.jsonl
+
+# Same highlighting setup as the MCQ arm -- see the reasoning in gastroenterology_mcq.yaml.
+highlight:
+  provider: fireworks
+  model: "accounts/fireworks/models/minimax-m3"
+  max_workers: 6
+  max_tokens: 8000
+  highlight_mode: llm
+  llm_strategy: exclude
+
+# Fallback for sources step 03 leaves with no highlights (03b, run right after 03
+# inside the highlight step). Needs the local llama4 server running.
+rehighlight:
+  provider: local
+  model: llama4
+  local_base_url: http://localhost:9500/v1
+
+# Show which document each cited source comes from (step 06b): guideline title,
+# book + chapter, or case report title/journal/year. Display names for guidelines
+# and books are in names_file.
+source_names:
+  chroma_path: chromadbs/gastroenterology
+  names_file: configs/reader_study/source_names_gastroenterology.yaml
+
+upload:
+  remote_prefix: gastroenterology_ranking
+
+form:
+  type: ranking                           # 07_create_jotform_survey_ranking.py
+  template_form: "262602567758063"        # hand-built template with the ranking widgets (2 per case)

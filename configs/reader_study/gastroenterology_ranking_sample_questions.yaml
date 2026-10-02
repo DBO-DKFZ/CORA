@@ -1,24 +1,31 @@
 # --- I/O ---
 input_csv: ./results/gastroenterology/results_llama4_gastroenterology_ranked_choice.csv
 categories_csv: ./results/gastroenterology/question_categories_cleaned.csv
-output_dir: ./reader_studies/gastroenterology/manifests_ranked_choice
 
 # --- Sampling ---
 # Pool is small and tight on incorrect cases (276 usable rows, only 22 usable incorrect
-# after used_sources filtering). At 3 x (8+2) the study draws 24 correct (9% of the 254
-# available) and 6 incorrect (27% of the 22) — a deliberately modest draw, which is what
-# lets both category_ratios and the medium-difficulty priority actually bite. Drawing much
-# more of the pool takes those levers away: at 11 x (14+2) the arm needed all 22 incorrect,
-# which pinned the incorrect mix regardless of ratios and held the medium share to ~11%.
-# The medium share rises as the draw shrinks: ~11% at 11 groups, 34% at 5, 43.3% at 3
-# (all under the old breadth weights; 56.7% at 3 with the current proportional weights).
+# after used_sources filtering). At 4 x (6+2) the study draws 24 correct (9% of the 254
+# available) and 8 incorrect (36% of the 22) — a deliberately modest draw, which is what
+# lets both category_ratios and the medium-difficulty priority actually bite. This is
+# smaller than an earlier 8+2/group version (2026-09-23, cut to 6+2 after judging a
+# ranking case -- rank twice plus a Q2 investigation question -- too heavy per case
+# against the MCQ arm's 16 single-select cases); the smaller draw raised medium/hard
+# share from 47.5% to 56.2% and held all 9 represented disease categories.
 #
-# NOTE: two PubMed case-report cases per group are added on top of this by
-# scripts/reader_study/01b_sample_pubmed_cases.py, taking each group to 12 cases. Keep
-# that script's --n-groups in sync with n_groups here or its --merge-into will fail.
-n_groups: 4       # number of physician groups (3 physicians per group)
-n_correct: 8      # correct LLM answers per group
-n_incorrect: 2     # incorrect LLM answers per group (guaranteed per group)
+# NOTE: run this arm through scripts/reader_study/00_pipeline.py with
+# configs/reader_study/arms/gastroenterology_ranking.yaml, which also sets where the
+# sample is written (ranking/1_sampled). Its sample stage runs 01
+# with this file, then adds two PubMed case reports per group (01b, taking each group
+# to 10 cases; n_groups is passed from here so the two can't drift), then attaches
+# each case's Q2 investigation question and ranking lead-in (01c).
+n_groups: 3       # number of physician groups (chosen for question-coverage breadth,
+                  # not tied to a fixed physicians-per-group count)
+n_correct: 6      # correct LLM answers per group
+n_incorrect: 2     # incorrect LLM answers per group (guaranteed per group, unchanged --
+                  # ranking cases are heavier than MCQ per case (rank twice + Q2
+                  # investigation, not just pick-once), so 10 total (8 here + 2 PubMed
+                  # from 01b) replaces the earlier 12; the cut came out of n_correct so
+                  # every group still sees the same guaranteed 2 AI mistakes)
 random_seed: 42
 max_workers: 8     # parallel LLM calls for source cleaning
 
@@ -85,6 +92,7 @@ category_ratios:
   Small Bowel Malabsorption: 0.037
   Gi Infection: 0.018
   Other: 0.018
+
 
 category_first: false
 

@@ -1,0 +1,64 @@
+# Gastroenterology MCQ arm: unmodified MedQA items (original options, one answer
+# before and one after seeing the AI), replicating the earlier published result.
+#
+# Run with scripts/reader_study/00_pipeline.py:
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/gastroenterology_mcq.yaml status
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/gastroenterology_mcq.yaml next          # repeat until done
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/gastroenterology_mcq.yaml redo <step>   # redo a step
+#
+# Everything the steps need lives here or in the sample config below; the
+# runner passes each step its input and output folder under `workdir`.
+
+arm: mcq
+specialty: gastroenterology
+workdir: reader_studies/gastroenterology/mcq
+
+# Sampling (step 01). n_groups, cases per group, filters and the source-cleaning
+# model are all in this file; the runner reads n_groups from it too.
+sample:
+  config: configs/reader_study/gastroenterology_mcq_sample_questions.yaml
+
+investigation: false        # no Q2 in this arm
+
+# Source highlighting (step 03). minimax-m3, chosen 2026-09-23 over llama4
+# (derma's model) because the main concern is relevant lines left unmarked:
+#   - minimax marks 90% of what llama marks, plus more; llama marks only 41% of
+#     what minimax marks.
+#   - Reading burden matches derma: median highlighted text per case is 2,746
+#     characters in both studies. The share highlighted looks higher (73% vs
+#     37%) only because gastro's cited sources are shorter (5,149 vs 8,657
+#     characters per case).
+#   - max_tokens fixes minimax's empty replies (it ran out of tokens while
+#     reasoning), which had made 3 of 5 groups fail on the first try.
+#   - Dropping "When uncertain, err toward keeping." from the prompt was tried
+#     and rejected: it made highlighting slightly narrower, not wider.
+#   - minimax left 6 of 164 sources with no highlights at all. Those 6 were
+#     re-highlighted with llama4 (same prompt) via 03b_rehighlight_unmarked.py
+#     and re-rendered (2026-09-23).
+highlight:
+  provider: fireworks
+  model: "accounts/fireworks/models/minimax-m3"
+  max_workers: 6
+  max_tokens: 8000
+  highlight_mode: llm
+  llm_strategy: exclude
+
+# Fallback for sources step 03 leaves with no highlights (03b, run right after 03
+# inside the highlight step). Needs the local llama4 server running.
+rehighlight:
+  provider: local
+  model: llama4
+  local_base_url: http://localhost:9500/v1
+
+# Show which document each cited source comes from (step 06b): guideline title,
+# book + chapter, or case report title/journal/year. Display names for guidelines
+# and books are in names_file.
+source_names:
+  chroma_path: chromadbs/gastroenterology
+  names_file: configs/reader_study/source_names_gastroenterology.yaml
+
+upload:
+  remote_prefix: gastroenterology_mcq     # R2 key namespace; keeps derma's live PDFs safe
+
+form:
+  type: mcq                               # 07_create_jotform_survey.py
