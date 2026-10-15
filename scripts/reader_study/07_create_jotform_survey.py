@@ -13,11 +13,17 @@ Run 06_upload_files.py first to produce file_urls.json.
 import html
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
+
+# item_generation lives at the repo root, which is not on sys.path when this is
+# run as `python scripts/reader_study/07_....py`.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from item_generation.common.review.jotform_api import pdf_iframe  # noqa: E402
 
 load_dotenv()
 
@@ -41,12 +47,19 @@ URL_MAP   = INPUT_DIR / "file_urls.json"   # produced by 06_upload_files.py
 #   tag:          short form used in the Jotform title ("DermaLLM Study — group_01")
 #   gp:           offer "General Practitioner" as a role and ask GP years
 #                 (derma's panel had GPs; gastro's is specialists only)
+#   article:      "a" or "an" before the practitioner noun ("worked as an ophthalmologist")
 SPECIALTIES: dict[str, dict] = {
     "dermatology": {
-        "name": "Dermatology", "practitioner": "Dermatologist", "tag": "Derma", "gp": True,
+        "name": "Dermatology", "practitioner": "Dermatologist", "tag": "Derma", "gp": True, "article": "a",
     },
     "gastroenterology": {
-        "name": "Gastroenterology", "practitioner": "Gastroenterologist", "tag": "Gastro", "gp": False,
+        "name": "Gastroenterology", "practitioner": "Gastroenterologist", "tag": "Gastro", "gp": False, "article": "a",
+    },
+    "urology": {
+        "name": "Urology", "practitioner": "Urologist", "tag": "Uro", "gp": False, "article": "a",
+    },
+    "ophthalmology": {
+        "name": "Ophthalmology", "practitioner": "Ophthalmologist", "tag": "Ophtho", "gp": False, "article": "an",
     },
 }
 SPECIALTY: str = "dermatology"   # overridden by --specialty
@@ -65,6 +78,13 @@ DRY_RUN: bool = False
 # --no-intro: leave out the intro page (role/experience questions, consent) so the
 # form opens on case 1. For tutorial/demo forms only, never for study forms.
 NO_INTRO: bool = False
+
+# --theme-form: copy this form's theme onto every new form. A form created through
+# the API gets Jotform's default theme; the ranking arm's forms are clones of a
+# hand-built template and carry its theme, so pass that template to match them.
+THEME_FORM: str | None = None
+THEME_PROPS = ("themeID", "themeRevisionID", "defaultTheme", "styleJSON", "font", "fontsize",
+               "fontcolor", "background", "formWidth", "labelWidth", "lineSpacing", "alignment")
 
 # How to display source documents: "pdf" (iframe) | "image" (img tag)
 SOURCE_DISPLAY: str = "pdf"
@@ -130,7 +150,7 @@ def practitioner_only_condition(questions: dict[str, dict]) -> dict:
     by_text = {q.get("text"): qid for qid, q in questions.items()}
     wanted = {
         "role": ROLE_Q_TEXT,
-        "years": f"How many years have you worked as a {practitioner.lower()} after completing residency?",
+        "years": f"How many years have you worked as {sp['article']} {practitioner.lower()} after completing residency?",
         "board": f"Are you board certified in {name.lower()}?",
     }
     missing = [t for t in wanted.values() if t not in by_text]
@@ -148,6 +168,12 @@ def practitioner_only_condition(questions: dict[str, dict]) -> dict:
 def create_form(title: str) -> str:
     content = api("POST", "/form", data={"properties[title]": title})
     return str(content["id"])
+
+
+def copy_theme(src_id: str, dst_id: str) -> None:
+    src = api("GET", f"/form/{src_id}/properties")
+    props = {k: src[k] for k in THEME_PROPS if src.get(k) not in (None, "")}
+    api("PUT", f"/form/{dst_id}/properties", json={"properties": props})
 
 
 def _extract_qid(content) -> str:
@@ -208,6 +234,13 @@ def radio_question(label: str, options: dict[str, str], required: bool = True) -
     }
 
 
+def question_html(question: str) -> str:
+    """The case text as HTML. A <p> collapses line breaks, which ran lab lists and
+    urinalysis results into one line, so each one becomes a <br>. A table written into
+    the case as one-line HTML (<table>...</table>) is left as it is."""
+    return question.strip().replace("\n", "<br>")
+
+
 def build_case_questions(
     case: dict,
     group_name: str,
@@ -228,7 +261,7 @@ def build_case_questions(
     questions.append({"type": "control_text", "text": f"""<div style="max-width:660px;padding:1.5rem;font-family:Arial,sans-serif;user-select:none;-webkit-user-select:none;">
   <div style="margin-bottom:1.25rem;">
     <div style="font-size:11px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.4rem;">Question</div>
-    <p style="font-size:15px;color:#111;line-height:1.65;margin:0;">{q}</p>
+    <div style="font-size:15px;color:#111;line-height:1.65;margin:0;">{question_html(q)}</div>
   </div>
 </div>"""})
     questions.append(radio_question("Select your answer.", {k: f"{k}. {v}" for k, v in opts.items()}))
@@ -239,7 +272,7 @@ def build_case_questions(
     questions.append({"type": "control_text", "text": f"""<div style="max-width:660px;padding:1.5rem;font-family:Arial,sans-serif;user-select:none;-webkit-user-select:none;">
   <div style="margin-bottom:1.25rem;">
     <div style="font-size:11px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.4rem;">Question</div>
-    <p style="font-size:15px;color:#111;line-height:1.65;margin:0;">{q}</p>
+    <div style="font-size:15px;color:#111;line-height:1.65;margin:0;">{question_html(q)}</div>
   </div>
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:1.25rem 0;">
   <div style="background:#f3f7fc;border:1px solid #dbeafe;border-radius:10px;padding:1rem 1.25rem;margin-bottom:1.25rem;">
@@ -261,7 +294,7 @@ def build_case_questions(
             src_url = "MISSING-URL"
 
         src_embed = (
-            f'<iframe src="{src_url}#navpanes=0&scrollbar=0&view=FitH" style="width:100%;height:80vh;min-height:500px;border:none;display:block;"></iframe>'
+            pdf_iframe(src_url, INPUT_DIR / f"{key}.pdf")
             if SOURCE_DISPLAY == "pdf"
             else f'<img src="{src_url}" alt="Source {doc_id}" style="width:100%;max-width:700px;height:auto;display:block;margin:0;padding:0;">'
         )
@@ -346,7 +379,7 @@ def intro_page_questions() -> list[dict]:
         },
         {
             "type": "control_dropdown",
-            "text": f"How many years have you worked as a {practitioner.lower()} after completing residency?",
+            "text": f"How many years have you worked as {sp['article']} {practitioner.lower()} after completing residency?",
             "options": "< 1 year|1-3 years|4-9 years|10+ years",
             "required": "Yes",
         },
@@ -433,6 +466,9 @@ def create_group_form(group_file: Path, url_map: dict[str, str]) -> str:
 
     form_id = create_form(form_title)
     print(f"  Form ID: {form_id}")
+    if THEME_FORM:
+        copy_theme(THEME_FORM, form_id)
+        print(f"  Theme copied from form {THEME_FORM}")
 
     # Chunk into 50-question batches (Jotform API limit)
     chunk_size = 50
@@ -453,7 +489,7 @@ def create_group_form(group_file: Path, url_map: dict[str, str]) -> str:
 
 
 def main():
-    global INPUT_DIR, URL_MAP, GROUPS_TO_CREATE, SPECIALTY, DRY_RUN, SOURCE_NAMES, NO_INTRO
+    global INPUT_DIR, URL_MAP, GROUPS_TO_CREATE, SPECIALTY, DRY_RUN, SOURCE_NAMES, NO_INTRO, THEME_FORM
     import argparse
     ap = argparse.ArgumentParser(description="Create Jotform reader-study surveys.")
     ap.add_argument("--input-dir", type=Path, default=None,
@@ -467,9 +503,12 @@ def main():
                     help="Build the questions and print a summary without calling the Jotform API")
     ap.add_argument("--no-intro", action="store_true",
                     help="Leave out the intro page (role, experience, consent) -- tutorial/demo forms only")
+    ap.add_argument("--theme-form", default=None,
+                    help="Copy this form's theme onto every new form (e.g. the ranking arm's template)")
     args = ap.parse_args()
     DRY_RUN = args.dry_run
     NO_INTRO = args.no_intro
+    THEME_FORM = args.theme_form
     if args.input_dir is not None:
         INPUT_DIR, GROUPS_TO_CREATE = args.input_dir, None
         URL_MAP = INPUT_DIR / "file_urls.json"

@@ -38,6 +38,7 @@ GROUP         = None   # e.g. "group_06", "06", or "6"; None → all groups
 CASE          = None         # e.g. 3; None → all cases in the group
 PRUNE         = False        # delete orphaned source files
 FONT_STYLE    = "latex"      # "latex" (CMU Serif) | "journal" (Times New Roman + Arial headings)
+LANG          = "en"         # language of the source texts, for table hyphenation ("de" for the German derma study)
 SAVE_HTML     = False        # also write standalone .html files
 OUTPUT_FORMAT = "pdf"        # "pdf" | "png"
 
@@ -100,7 +101,8 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   img { max-width: 100%; max-height: 110mm; width: auto; height: auto; object-fit: contain;
         display: block; margin: 0.6em auto;
         break-inside: avoid; page-break-inside: avoid; }
-  table { width: 100%; border-collapse: collapse; font-size: 10px; overflow-wrap: break-word; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.8em; overflow-wrap: break-word; }
+  table.wide { font-size: 0.6em; }
   th, td { border: 1px solid #ccc; padding: 2px 3px; text-align: left; vertical-align: top; }
   th { background: #f0f0f0; font-weight: 600; }
   mark { background: __MARK_COLOR__; color: inherit; padding: 1px 0; border-radius: 2px; }
@@ -275,12 +277,37 @@ def _embed_images(text: str, corpus_root: Path) -> str:
     return _IMAGE_RE.sub(_replace, text)
 
 
+_TABLE_RE = re.compile(r"<table\b[^>]*>.*?</table>", re.S | re.I)
+_ROW_RE   = re.compile(r"<tr\b.*?(?:</tr>|(?=<tr\b)|$)", re.S | re.I)
+_CELL_RE  = re.compile(r"<t[dh]\b([^>]*)>", re.I)
+_COLSPAN_RE = re.compile(r'colspan\s*=\s*["\']?(\d+)', re.I)
+WIDE_TABLE_COLS = 9
+
+
+def _tag_tables(html: str, lang: str) -> str:
+    """Give every table a lang attribute so WeasyPrint hyphenates its cells
+    (without it hyphens: auto is a no-op and a long word sets the column's
+    minimum width, pushing wide tables off the page), and tag tables with
+    >= WIDE_TABLE_COLS columns as class="wide" so the CSS can shrink their font."""
+    def _ncols(table: str) -> int:
+        return max((sum(int(c.group(1)) if (c := _COLSPAN_RE.search(attrs)) else 1
+                        for attrs in _CELL_RE.findall(row))
+                    for row in _ROW_RE.findall(table)), default=0)
+
+    def _replace(m: re.Match) -> str:
+        table = m.group(0)
+        attrs = f' lang="{lang}"' + (' class="wide"' if _ncols(table) >= WIDE_TABLE_COLS else '')
+        return re.sub(r"^<table\b", f"<table{attrs}", table, count=1, flags=re.I)
+
+    return _TABLE_RE.sub(_replace, html)
+
+
 def _build_html(text: str, doc_id: int, font_style: str = "latex", mark_color: str = "#fff176",
-                is_pdf: bool = False, corpus_root: Path = CORPUS_ROOT) -> str:
+                is_pdf: bool = False, corpus_root: Path = CORPUS_ROOT, lang: str = LANG) -> str:
     cleaned = _strip_flowchart_blocks(text)
     cleaned = _embed_images(cleaned, corpus_root)
     cleaned = _render_inline_latex(cleaned)
-    body_html = md_lib.markdown(cleaned, extensions=["extra"])
+    body_html = _tag_tables(md_lib.markdown(cleaned, extensions=["extra"]), lang)
     fs = _FONT_STYLES.get(font_style, _FONT_STYLES["latex"])
     if is_pdf:
         html_layout = "html { margin: 0; padding: 0; width: 210mm; }"
@@ -348,8 +375,8 @@ def _crop_trailing_whitespace(img: Image.Image, threshold: int = 240, padding: i
 
 
 def render_source_as_png(text: str, doc_id: int, out_path: Path, font_style: str = "latex", mark_color: str = "#fff176",
-                         corpus_root: Path = CORPUS_ROOT) -> None:
-    html = _build_html(text, doc_id, font_style=font_style, mark_color=mark_color, corpus_root=corpus_root)
+                         corpus_root: Path = CORPUS_ROOT, lang: str = LANG) -> None:
+    html = _build_html(text, doc_id, font_style=font_style, mark_color=mark_color, corpus_root=corpus_root, lang=lang)
     pdf_bytes = weasyprint.HTML(string=html).write_pdf()
     pdf_doc = fitz.open(stream=pdf_bytes, filetype="pdf")
     mat = fitz.Matrix(4, 4)  # 4× → ~288 dpi
@@ -385,8 +412,8 @@ def _crop_pdf_last_page(pdf_bytes: bytes, padding_pt: int = 28) -> bytes:
 
 
 def render_source_as_pdf(text: str, doc_id: int, out_path: Path, font_style: str = "latex", mark_color: str = "#fff176",
-                         corpus_root: Path = CORPUS_ROOT) -> None:
-    html = _build_html(text, doc_id, font_style=font_style, mark_color=mark_color, is_pdf=True, corpus_root=corpus_root)
+                         corpus_root: Path = CORPUS_ROOT, lang: str = LANG) -> None:
+    html = _build_html(text, doc_id, font_style=font_style, mark_color=mark_color, is_pdf=True, corpus_root=corpus_root, lang=lang)
     pdf_bytes = weasyprint.HTML(string=html).write_pdf()
     out_path.write_bytes(_crop_pdf_last_page(pdf_bytes))
 
@@ -426,6 +453,8 @@ def main():
     ap.add_argument("--corpus-root", type=Path, default=CORPUS_ROOT,
                     help=f"Root of the MinerU-converted corpora, used to resolve "
                          f"figures referenced by the source texts (default: {CORPUS_ROOT})")
+    ap.add_argument("--lang", default=LANG,
+                    help=f"Language of the source texts, used to hyphenate table cells (default: {LANG})")
     args = ap.parse_args()
     fmt = args.format
 
@@ -478,13 +507,13 @@ def main():
                 out_path = img_dir / f"{stem}.{fmt}"
                 mark_color = case_palette[i % len(case_palette)]
                 render_fn(src["text"], src["document_id"], out_path, font_style=args.font_style,
-                          mark_color=mark_color, corpus_root=args.corpus_root)
+                          mark_color=mark_color, corpus_root=args.corpus_root, lang=args.lang)
                 if SAVE_HTML:
                     html_path = img_dir / f"{stem}.html"
                     html_path.write_text(
                         _build_html(src["text"], src["document_id"], font_style=args.font_style,
                                     mark_color=mark_color, is_pdf=(fmt == "pdf"),
-                                    corpus_root=args.corpus_root), encoding="utf-8"
+                                    corpus_root=args.corpus_root, lang=args.lang), encoding="utf-8"
                     )
 
             if args.prune:

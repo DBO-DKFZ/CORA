@@ -44,7 +44,13 @@ def make_client(provider: str):
     raise ValueError(f"Unknown provider: {provider!r}")
 
 
-def call_llm(client, model, provider, system, user, max_tokens, temperature=0):
+class TokenLimitError(RuntimeError):
+    """The call hit an enforced token limit before producing an answer. Not
+    retried: the same call would hit the same limit, and the tokens are billed."""
+
+
+def call_llm(client, model, provider, system, user, max_tokens, temperature=0,
+             reasoning_effort=None, hard_max_tokens=None):
     if provider.lower() == "anthropic":
         response = client.messages.create(
             model=model,
@@ -62,6 +68,16 @@ def call_llm(client, model, provider, system, user, max_tokens, temperature=0):
         kwargs["reasoning_effort"] = "minimal"
     else:
         kwargs["temperature"] = temperature
+        # Opt-in. Note max_tokens is NOT sent on this path, so this is the only
+        # lever on a reasoning model's hidden thinking (GLM-5.3 on Together
+        # honours "low"; it spends ~94% of generation output on reasoning).
+        if reasoning_effort:
+            kwargs["reasoning_effort"] = reasoning_effort
+    # max_tokens above is historical and NOT sent on this path; only an explicit
+    # hard_max_tokens is. Opt-in, so callers that never set one keep their
+    # existing behaviour.
+    if hard_max_tokens:
+        kwargs["max_tokens"] = hard_max_tokens
     response = client.chat.completions.create(
         model=model,
         messages=[
@@ -70,7 +86,10 @@ def call_llm(client, model, provider, system, user, max_tokens, temperature=0):
         ],
         **kwargs,
     )
-    return response.choices[0].message.content
+    choice = response.choices[0]
+    if hard_max_tokens and "length" in str(choice.finish_reason).lower():
+        raise TokenLimitError(f"hit max_tokens={hard_max_tokens} before finishing")
+    return choice.message.content
 
 
 def parse_json(raw: str) -> dict:
@@ -88,6 +107,8 @@ def retry(fn, *, attempts=3, verbose=False, what=""):
     for attempt in range(attempts):
         try:
             return fn()
+        except TokenLimitError:
+            raise
         except Exception as exc:
             rate_limited = any(
                 marker in str(exc).lower()

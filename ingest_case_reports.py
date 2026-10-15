@@ -104,6 +104,8 @@ def main():
     ap.add_argument("--vignettes", default=VIGNETTES)
     ap.add_argument("--chroma", default=CHROMA_PATH)
     ap.add_argument("--collection", default=COLLECTION)
+    ap.add_argument("--chunks-out", default=CHUNKS_OUT,
+                    help="Where to write chunk texts (defaults to the dermatology file).")
     ap.add_argument("--embed", action="store_true",
                     help="Actually embed + write to Chroma (default is dry-run).")
     ap.add_argument("--rebuild", action="store_true",
@@ -131,11 +133,11 @@ def main():
     print(f"Chunks after markdown splitting: {len(nodes)}")
 
     # Always emit chunk texts for the coverage-lift measurement (no GPU needed).
-    os.makedirs(os.path.dirname(CHUNKS_OUT), exist_ok=True)
-    with open(CHUNKS_OUT, "w") as f:
+    os.makedirs(os.path.dirname(args.chunks_out), exist_ok=True)
+    with open(args.chunks_out, "w") as f:
         for n in nodes:
             f.write(json.dumps({"text": n.get_content()}) + "\n")
-    print(f"Wrote chunk texts -> {CHUNKS_OUT}  (feed to analyze_corpus_coverage.py --extra-chunks)")
+    print(f"Wrote chunk texts -> {args.chunks_out}  (feed to analyze_corpus_coverage.py --extra-chunks)")
 
     if not args.embed:
         print("\n[dry-run] Skipped embedding. Re-run with --embed to write to Chroma.")

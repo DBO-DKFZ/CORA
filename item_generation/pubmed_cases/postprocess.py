@@ -172,7 +172,11 @@ def main():
         # and is_degenerate() would otherwise relabel it DEGENERATE (empty
         # vignette), conflating "never attempted" with "the model failed" in
         # the audit trail.
-        if "TOO_LONG" in (r.get("flags") or []):
+        # Same for the other deliberate no-item drops: the model declined the
+        # diagnosis question, or hit the enforced token cap. Relabelling them
+        # DEGENERATE is not just wrong in the audit trail -- load_done_pmcids()
+        # retries DEGENERATE rows, so every resume would pay to regenerate them.
+        if {"TOO_LONG", "NO_DIAGNOSIS_ITEM", "GEN_TOKEN_LIMIT"} & set(r.get("flags") or []):
             continue
         items = [r.get("diagnosis_item"), r.get("investigation_item")]
         cleaned, removed = strip_leadins(r.get("vignette"), items)

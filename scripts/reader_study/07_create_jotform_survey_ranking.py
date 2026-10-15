@@ -80,9 +80,12 @@ ROLE_Q_TEXT: str = "What best describes your current role?"
 # matching the MCQ arm's "GastroLLM Study — group_01".
 # gp: offer "General Practitioner" as a role and ask GP years (gastro's panel
 # is specialists only).
+# article: "a" or "an" before the practitioner noun ("worked as an ophthalmologist").
 SPECIALTIES: dict[str, dict] = {
-    "dermatology":      {"name": "Dermatology",      "practitioner": "Dermatologist",      "tag": "Derma",  "gp": True},
-    "gastroenterology": {"name": "Gastroenterology", "practitioner": "Gastroenterologist", "tag": "Gastro", "gp": False},
+    "dermatology":      {"name": "Dermatology",      "practitioner": "Dermatologist",      "tag": "Derma",  "gp": True,  "article": "a"},
+    "gastroenterology": {"name": "Gastroenterology", "practitioner": "Gastroenterologist", "tag": "Gastro", "gp": False, "article": "a"},
+    "urology":          {"name": "Urology",          "practitioner": "Urologist",          "tag": "Uro",    "gp": False, "article": "a"},
+    "ophthalmology":    {"name": "Ophthalmology",    "practitioner": "Ophthalmologist",    "tag": "Ophtho", "gp": False, "article": "an"},
 }
 SPECIALTY: str = "gastroenterology"
 # ──────────────────────────────────────────────────────────────────────────────
@@ -158,8 +161,11 @@ def rank_check_css(check_qids: list[str]) -> str:
 # bolded any of its words, so tags are allowed between them.
 RANKING_LEAD_IN = "Rank the diagnoses from most to least likely."
 _TAGS = r"(?:\s|</?strong>)*"
+# Before the lead-in only opening tags: a </strong> there closes the stem's last
+# sentence, and cutting it left that sentence's bold open on the Q2 page.
+_OPEN_TAGS = r"(?:\s|<strong>)*"
 _RANKING_LEAD_IN_RE = re.compile(
-    _TAGS + _TAGS.join(re.escape(w) for w in RANKING_LEAD_IN.rstrip(".").split())
+    _OPEN_TAGS + _TAGS.join(re.escape(w) for w in RANKING_LEAD_IN.rstrip(".").split())
     + _TAGS + r"\.?" + _TAGS + r"$"   # the full stop can sit outside a closing tag
 )
 
@@ -247,7 +253,7 @@ def intro_page_questions(n_cases: int) -> list[dict]:
         },
         {
             "type": "control_dropdown",
-            "text": f"How many years have you worked as a {practitioner.lower()} after completing residency?",
+            "text": f"How many years have you worked as {sp['article']} {practitioner.lower()} after completing residency?",
             "options": "< 1 year|1-3 years|4-9 years|10+ years",
             "required": "Yes",
         },
@@ -302,11 +308,18 @@ def final_page_questions() -> list[dict]:
 
 # ── Per-case content ────────────────────────────────────────────────────────────
 
+def question_html(question: str) -> str:
+    """The case text as HTML. A <p> collapses line breaks, which ran lab lists and
+    urinalysis results into one line, so each one becomes a <br>. A table written into
+    the case as one-line HTML (<table>...</table>) is left as it is."""
+    return question.strip().replace("\n", "<br>")
+
+
 def vignette_html(question: str) -> str:
     return f"""<div style="max-width:660px;padding:1.5rem;font-family:Arial,sans-serif;user-select:none;-webkit-user-select:none;">
   <div style="margin-bottom:1.25rem;">
     <div style="font-size:11px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.4rem;">Question</div>
-    <p style="font-size:15px;color:#111;line-height:1.65;margin:0;">{question}</p>
+    <div style="font-size:15px;color:#111;line-height:1.65;margin:0;">{question_html(question)}</div>
   </div>
 </div>"""
 
@@ -315,7 +328,7 @@ def sources_html(question: str, llm_ans: str, llm_text: str) -> str:
     return f"""<div style="max-width:660px;padding:1.5rem;font-family:Arial,sans-serif;user-select:none;-webkit-user-select:none;">
   <div style="margin-bottom:1.25rem;">
     <div style="font-size:11px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.4rem;">Question</div>
-    <p style="font-size:15px;color:#111;line-height:1.65;margin:0;">{question}</p>
+    <div style="font-size:15px;color:#111;line-height:1.65;margin:0;">{question_html(question)}</div>
   </div>
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:1.25rem 0;">
   <div style="background:#f3f7fc;border:1px solid #dbeafe;border-radius:10px;padding:1rem 1.25rem;margin-bottom:1.25rem;">
@@ -385,7 +398,7 @@ def build_case_layout(
         src_url = url_map.get(key, "MISSING-URL")
 
         src_embed = (
-            f'<iframe src="{src_url}#navpanes=0&scrollbar=0&view=FitH" style="width:100%;height:80vh;min-height:500px;border:none;display:block;"></iframe>'
+            jf.pdf_iframe(src_url, INPUT_DIR / f"{key}.pdf")
             if SOURCE_DISPLAY == "pdf"
             else f'<img src="{src_url}" alt="Source {doc_id}" style="width:100%;max-width:700px;height:auto;display:block;margin:0;padding:0;">'
         )
@@ -502,7 +515,7 @@ def practitioner_only_condition(questions: dict[str, dict]) -> dict:
     by_text = {q.get("text"): qid for qid, q in questions.items()}
     wanted = {
         "role": ROLE_Q_TEXT,
-        "years": f"How many years have you worked as a {practitioner.lower()} after completing residency?",
+        "years": f"How many years have you worked as {sp['article']} {practitioner.lower()} after completing residency?",
         "board": f"Are you board certified in {name.lower()}?",
     }
     missing = [t for t in wanted.values() if t not in by_text]
@@ -712,7 +725,7 @@ def create_group_form(group_file: Path, url_map: dict[str, str], template_id: st
 
 
 def main():
-    global SPECIALTY, SOURCE_NAMES, NO_INTRO
+    global SPECIALTY, SOURCE_NAMES, NO_INTRO, INPUT_DIR
     ap = argparse.ArgumentParser(description="Create Jotform reader-study surveys for the ranking arm.")
     ap.add_argument("--inspect-template", metavar="FORM_ID",
                     help="print the template's widget fields and exit")
@@ -731,6 +744,7 @@ def main():
     ap.add_argument("--no-intro", action="store_true",
                     help="Leave out the intro page (role, experience, consent) -- tutorial/demo forms only")
     args = ap.parse_args()
+    INPUT_DIR = args.input_dir
     SPECIALTY = args.specialty
     NO_INTRO = args.no_intro
 

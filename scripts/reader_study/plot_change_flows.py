@@ -11,7 +11,7 @@ The two straight flows (correct->correct, wrong->wrong) are unchanged answers.
 Ribbon widths are the change rates.
 
 Reads results/dermatology/reader_study/responses.csv (from 08_analyze_results.py)
-and writes plots/reader_study_change_flows.png.
+and writes plots/dermatology/reader_study/reader_study_change_flows.png.
 
 Usage:
   python scripts/reader_study/plot_change_flows.py
@@ -146,8 +146,8 @@ def main():
                     help="drop the unchanged ribbons and zoom in on just the two crossing flows")
     args = ap.parse_args()
     if args.out is None:
-        args.out = Path("plots/reader_study_change_flows_zoom.png" if args.changes_only
-                        else "plots/reader_study_change_flows.png")
+        args.out = Path("plots/dermatology/reader_study/reader_study_change_flows_zoom.png" if args.changes_only
+                        else "plots/dermatology/reader_study/reader_study_change_flows.png")
 
     df = pd.read_csv(args.responses)
     a = df[df["answered"]].copy()

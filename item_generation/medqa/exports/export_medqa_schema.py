@@ -184,7 +184,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--input", default="Data/medqa/gastroenterology/generated/paired_items_full.jsonl")
     p.add_argument("--output", default=None,
-                   help="Defaults to /home/t252a/data/derma/medqa_<specialty>_generated_paired_<method>.json")
+                   help="Defaults to /home/t252a/data/<specialty>/medqa_<specialty>_generated_paired_<method>.json")
     p.add_argument("--method", choices=METHODS, default="separate",
                    help="diagnosis_only | separate (default) | combined")
     args = p.parse_args()
@@ -192,6 +192,6 @@ if __name__ == "__main__":
     output = args.output
     if output is None:
         specialty = _infer_specialty(args.input)
-        output = f"/home/t252a/data/derma/medqa_{specialty}_generated_paired_{args.method}.json"
+        output = f"/home/t252a/data/{specialty}/medqa_{specialty}_generated_paired_{args.method}.json"
 
     convert(args.input, output, args.method)

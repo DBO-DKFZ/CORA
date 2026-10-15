@@ -122,6 +122,9 @@ DEFAULTS = {
     "verifier_provider": None,   # falls back to provider
     "generation_temperature": 0.4,
     "generation_attempts": 3,
+    # None = the provider's default (max for GLM-5.3 on Together).
+    "generation_reasoning_effort": None,
+    "verifier_reasoning_effort": None,
     "adults_only": True,
     "n_pilot": 50,
     # Catastrophic-failure guard after confirming-test sentences are cut. This
@@ -273,6 +276,11 @@ def run_fingerprint(cfg):
         "min_vignette_chars": cfg.get("min_vignette_chars"),
         "min_investigation_options": cfg.get("min_investigation_options"),
     }
+    # Opt-in (2026-10-11), and only added when set, so configs without them keep
+    # their old fingerprint and existing checkpoints stay resumable.
+    for key in ("generation_reasoning_effort", "verifier_reasoning_effort"):
+        if cfg.get(key):
+            payload[key] = cfg[key]
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
@@ -570,7 +578,8 @@ def prepare_source(client, cfg, q, sentences, qid, verbose):
     for attempt in range(cfg.get("generation_attempts", 3)):
         raw = _retry(
             lambda: call_llm(client, cfg["model"], cfg["provider"], system, user,
-                             max_tokens=2000, temperature=cfg.get("generation_temperature", 0.4)),
+                             max_tokens=2000, temperature=cfg.get("generation_temperature", 0.4),
+                             reasoning_effort=cfg.get("generation_reasoning_effort")),
             verbose=verbose, what="prepare",
         )
         if raw is None:
@@ -658,6 +667,7 @@ def review_vignette(client, cfg, vignette, item, diagnosis,
                 user,
                 max_tokens=600,
                 temperature=0,
+                reasoning_effort=cfg.get("verifier_reasoning_effort"),
             ),
             verbose=verbose,
             what="vignette review",
@@ -906,7 +916,7 @@ def finish_item(qid, q, sentences, prep, ver_client, cfg, verbose):
     while staying byte-for-byte the same code path a fresh run would take."""
     if not prep.get("keyed_answer_is_diagnosis"):
         return _dead_row(qid, ["SOURCE_ANSWER_NOT_DIAGNOSIS"], prepared=prep)
-    if prep.get("is_adult") is False:
+    if cfg.get("adults_only", True) and prep.get("is_adult") is False:
         return _dead_row(qid, ["PAEDIATRIC_SOURCE"], prepared=prep)
     keyed_option = (q.get("correct_choice") or [None])[0]
     keyed_investigation = (prep.get("investigations_by_option") or {}).get(keyed_option)
@@ -920,7 +930,7 @@ def finish_item(qid, q, sentences, prep, ver_client, cfg, verbose):
     if len(vignette) < cfg.get("min_vignette_chars", 80):
         return _dead_row(qid, ["STEM_TOO_SHORT_AFTER_CUT"], **extras)
     # Backstop: a source whose age is phrased in a way the pool filter missed.
-    if is_paediatric(vignette):
+    if cfg.get("adults_only", True) and is_paediatric(vignette):
         return _dead_row(qid, ["PAEDIATRIC_VIGNETTE"], **extras)
 
     dx_item, ix_item = build_items(q, prep)
@@ -1209,6 +1219,8 @@ def main():
                         continue
                     row["gen_model"] = cfg["model"]
                     row["verifier_model"] = cfg["verifier_model"]
+                    row["gen_reasoning_effort"] = cfg.get("generation_reasoning_effort")
+                    row["verifier_reasoning_effort"] = cfg.get("verifier_reasoning_effort")
                     row["pipeline_version"] = PIPELINE_VERSION
                     row["run_fingerprint"] = fingerprint
                     out.write(json.dumps(row, ensure_ascii=False) + "\n")

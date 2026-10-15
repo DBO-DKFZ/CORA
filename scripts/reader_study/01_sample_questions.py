@@ -7,6 +7,10 @@ Samples N cases with the following stratified sampling strategy:
   - Disease category: custom ratio (category_ratios) enforced at study level
   - English only, valid questions only, no visual-reasoning questions
 
+With fixed_groups set, the groups are read from a hand-picks file instead of
+sampled (MedQA and PubMed cases alike); the same filters, exclusion lists and
+correct/incorrect quotas are checked, and everything after sampling is unchanged.
+
 Cleans each used-source text with an LLM in parallel and writes one structured
 JSON file per physician group for upload to a reader study platform.
 
@@ -79,6 +83,10 @@ class Config:
     corpus_root: Path                    # where MinerU vlm/images/ folders live (figure lookup by hash)
     min_figure_px: int                   # figures smaller than this on either side are icons and get dropped
     max_figures_per_source: int | None   # exclude questions citing a source with more figures than this
+    reuse_incorrect_if_short: bool       # incorrect pool too small → use every case once, then repeat some (never twice in one group)
+    same_case_ids: list[list[str]]       # id sets that are the same case: never put in one group, never picked for a repeat
+    fixed_groups: dict | None            # {file, section}: hand-picked groups instead of sampling (see load_fixed_groups)
+    pubmed_input_csv: str | None         # PubMed case-report results, for the PMC ids in fixed_groups
 
     @classmethod
     def from_yaml(cls, path: str) -> "Config":
@@ -117,6 +125,10 @@ class Config:
             corpus_root=Path(cfg.get("corpus_root", "./Data")),
             min_figure_px=cfg.get("min_figure_px", 100),
             max_figures_per_source=cfg.get("max_figures_per_source", None),
+            reuse_incorrect_if_short=cfg.get("reuse_incorrect_if_short", False),
+            same_case_ids=[[str(q) for q in ids] for ids in cfg.get("same_case_ids", [])],
+            fixed_groups=cfg.get("fixed_groups"),
+            pubmed_input_csv=cfg.get("pubmed_input_csv"),
         )
 
 
@@ -346,8 +358,17 @@ class StratifiedSampler:
         n_groups: int,
         label: str,
         dims: list[str],
+        allow_reuse: bool = False,
+        same_case: dict[str, int] | None = None,
     ) -> list[list]:
-        """Sample n_total cases and assign exactly n_total / n_groups cases to each group."""
+        """Sample n_total cases and assign exactly n_total / n_groups cases to each group.
+
+        allow_reuse: when the pool is smaller than n_total, take every case once and fill
+        the gap by repeating randomly chosen cases (each at most twice).
+        same_case: question_id -> set index for ids that are the same case. Cases sharing
+        an identity (same id, or same set) never land in the same group.
+        """
+        same_case = same_case or {}
         if n_total < 0:
             raise ValueError(f"Cannot sample a negative number of {label} cases: {n_total}")
         if n_groups <= 0:
@@ -382,11 +403,17 @@ class StratifiedSampler:
                             f"deficit redistributed to other types by ratio"
                         )
 
-        counts = self._compute_counts(n_total, strata_pool, dims)
-        counts = self._redistribute_surplus(counts, strata_pool, n_total, label, dims)
-        if sum(counts.values()) != n_total:
+        pool_total = sum(len(v) for v in strata_pool.values())
+        n_repeat = n_total - pool_total if allow_reuse and pool_total < n_total else 0
+        if n_repeat:
+            # Every case once; the shortfall is filled by repeats below.
+            counts = {k: len(v) for k, v in strata_pool.items()}
+        else:
+            counts = self._compute_counts(n_total, strata_pool, dims)
+            counts = self._redistribute_surplus(counts, strata_pool, n_total, label, dims)
+        if sum(counts.values()) != n_total - n_repeat:
             raise RuntimeError(
-                f"Internal allocation error for {label}: expected {n_total}, got {sum(counts.values())}"
+                f"Internal allocation error for {label}: expected {n_total - n_repeat}, got {sum(counts.values())}"
             )
 
         by_type: dict[str, list] = {}
@@ -405,22 +432,65 @@ class StratifiedSampler:
             else:
                 by_type.setdefault(stratum, []).extend(cases)
 
-        groups: list[list] = [[] for _ in range(n_groups)]
-        per_group_type_counts: list[dict[str, int]] = [{} for _ in range(n_groups)]
-
-        for t in sorted(by_type):
-            cases = by_type[t]
-            random.shuffle(cases)
-            for case in cases:
-                candidates = [g for g in range(n_groups) if len(groups[g]) < n_per_group]
-                if not candidates:
-                    raise RuntimeError(f"Internal assignment error for {label}: all groups are full.")
-                chosen = min(
-                    candidates,
-                    key=lambda g: (per_group_type_counts[g].get(t, 0), len(groups[g]), g),
+        if n_repeat:
+            # Repeat cases outside any same_case set, so a known duplicate pair never
+            # turns into three copies of one case.
+            eligible = sorted(
+                (
+                    (stratum, case)
+                    for stratum, pool in strata_pool.items()
+                    for case in pool
+                    if case["question_id"] not in same_case
+                ),
+                key=lambda sc: sc[1]["question_id"],
+            )
+            if n_repeat > len(eligible) or n_groups < 2:
+                raise ValueError(
+                    f"Cannot draw {n_total} {label} samples — pool is {pool_total} and only "
+                    f"{len(eligible)} cases can be repeated across {n_groups} groups"
                 )
-                groups[chosen].append(case)
-                per_group_type_counts[chosen][t] = per_group_type_counts[chosen].get(t, 0) + 1
+            repeats = random.sample(eligible, n_repeat)
+            for stratum, case in repeats:
+                t = self.type_map.get(case["question_id"], "unknown") if "question_type" in dims else stratum
+                by_type.setdefault(t, []).append(case)
+            print(f"  Pool short by {n_repeat}: repeating {sorted(c['question_id'] for _, c in repeats)} "
+                  f"(each in a different group from its first copy)")
+
+        def identity(case: dict) -> str | int:
+            return same_case.get(case["question_id"], case["question_id"])
+
+        # Cases sharing an identity must go to different groups. The greedy fill can
+        # paint itself into a corner when that applies, so reshuffle and retry; without
+        # repeats or same_case sets every identity is unique and the first pass succeeds.
+        for _ in range(200):
+            groups: list[list] = [[] for _ in range(n_groups)]
+            per_group_type_counts: list[dict[str, int]] = [{} for _ in range(n_groups)]
+            per_group_ids: list[set] = [set() for _ in range(n_groups)]
+            stuck = False
+            for t in sorted(by_type):
+                cases = by_type[t]
+                random.shuffle(cases)
+                for case in cases:
+                    room = [g for g in range(n_groups) if len(groups[g]) < n_per_group]
+                    if not room:
+                        raise RuntimeError(f"Internal assignment error for {label}: all groups are full.")
+                    candidates = [g for g in room if identity(case) not in per_group_ids[g]]
+                    if not candidates:
+                        stuck = True
+                        break
+                    chosen = min(
+                        candidates,
+                        key=lambda g: (per_group_type_counts[g].get(t, 0), len(groups[g]), g),
+                    )
+                    groups[chosen].append(case)
+                    per_group_type_counts[chosen][t] = per_group_type_counts[chosen].get(t, 0) + 1
+                    per_group_ids[chosen].add(identity(case))
+                if stuck:
+                    break
+            if not stuck:
+                break
+        else:
+            raise RuntimeError(f"Could not keep same-case {label} cases in separate groups after 200 tries.")
 
         bad_sizes = {i + 1: len(g) for i, g in enumerate(groups) if len(g) != n_per_group}
         if bad_sizes:
@@ -1077,6 +1147,80 @@ def print_distribution(groups: list[list], type_map: dict, category_map: dict, p
         print(f"    {struct:<30}: {cnt}")
 
 
+# ── Hand-picked groups ────────────────────────────────────────────────────────
+
+# Slot name in the picks file -> whether the AI must be right on the cases listed there.
+FIXED_GROUP_KEYS = {"ai_correct": True, "ai_wrong": False, "pubmed_ai_correct": True, "pubmed_ai_wrong": False}
+
+
+def load_fixed_groups(cfg: Config, usable_rows: list[dict], excluded_ids: set[str],
+                      max_figures=None) -> list[list[dict]]:
+    """Hand-picked groups instead of sampling (fixed_groups: {file, section} in the config).
+
+    Each group in the picks file lists ai_correct / ai_wrong (ids from input_csv) and
+    optionally pubmed_ai_correct / pubmed_ai_wrong (PMC ids from pubmed_input_csv).
+    Every id must pass the filters sampling would apply (usable_rows has them applied
+    already; PubMed rows get the same citation, source-count and figure checks), stay
+    off the exclusion lists, and sit in the slot that matches the AI's actual answer.
+    Any miss stops the run, so a stale picks file can't slip through.
+    """
+    path, section = Path(cfg.fixed_groups["file"]), cfg.fixed_groups["section"]
+    picks = yaml.safe_load(path.read_text(encoding="utf-8"))[section]
+    names = sorted(picks)
+    if len(names) != cfg.n_groups:
+        raise SystemExit(f"{path} [{section}] has {len(names)} groups, but n_groups is {cfg.n_groups}")
+    print(f"\n  Hand-picked groups from {path} [{section}] (no sampling)")
+
+    pools = {"medqa": {r["question_id"]: r for r in usable_rows}, "pubmed": {}}
+    if any(key.startswith("pubmed_") for group in picks.values() for key in group):
+        if not cfg.pubmed_input_csv:
+            raise SystemExit("fixed_groups lists PubMed cases, but pubmed_input_csv is not set")
+        with open(cfg.pubmed_input_csv, newline="", encoding="utf-8") as f:
+            pools["pubmed"] = {
+                r["question_id"]: r for r in csv.DictReader(f)
+                if DataLoader._has_valid_llm_answer(r)
+                and DataLoader._has_parseable_retrieved_documents(r)
+                and DataLoader._citations_resolve(r)
+                and (cfg.max_used_sources is None or len(parse_doc_ids(r["used_sources"])) <= cfg.max_used_sources)
+                and (max_figures is None or max_figures(r) <= cfg.max_figures_per_source)
+            }
+
+    problems: list[str] = []
+    groups: list[list[dict]] = []
+    for name in names:
+        rows = []
+        for key, ids in picks[name].items():
+            if key not in FIXED_GROUP_KEYS:
+                problems.append(f"{name}: unknown slot {key!r} (use {', '.join(FIXED_GROUP_KEYS)})")
+                continue
+            pool = pools["pubmed" if key.startswith("pubmed_") else "medqa"]
+            for qid in map(str, ids or []):
+                where = f"{name}/{key}/{qid}"
+                row = pool.get(qid)
+                if qid in excluded_ids:
+                    problems.append(f"{where}: on an exclusion list (exclude_ids_from)")
+                elif row is None:
+                    problems.append(f"{where}: not usable (not in the results CSV, or dropped by a sampling filter)")
+                elif (row["llm_response"].strip() == row["correct_choice"].strip()) != FIXED_GROUP_KEYS[key]:
+                    problems.append(f"{where}: the AI is {'wrong' if FIXED_GROUP_KEYS[key] else 'right'} on this case")
+                else:
+                    rows.append(row)
+        random.shuffle(rows)
+        groups.append(rows)
+    if problems:
+        raise SystemExit("fixed_groups check failed:\n  " + "\n  ".join(problems))
+
+    shown = {}
+    for g_idx, rows in enumerate(groups, start=1):
+        for r in rows:
+            shown.setdefault(r["question_id"], []).append(g_idx)
+    repeats = {qid: gs for qid, gs in shown.items() if len(gs) > 1}
+    n_pubmed = sum(1 for qid in shown if qid in pools["pubmed"])
+    print(f"  {len(shown)} distinct cases ({n_pubmed} PubMed); "
+          f"{'shown to more than one group: ' + str(repeats) if repeats else 'none repeated across groups'}")
+    return groups
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
@@ -1107,8 +1251,8 @@ def main():
         cfg.allowed_question_structures,
     ).load()
 
+    excluded_ids: set[str] = set()
     if cfg.exclude_ids_from:
-        excluded_ids: set[str] = set()
         for pattern in cfg.exclude_ids_from:
             for path in glob.glob(pattern, recursive=True):
                 with open(path, encoding="utf-8") as f:
@@ -1129,6 +1273,7 @@ def main():
     if cfg.keep_figures or cfg.max_figures_per_source is not None:
         figure_handler = FigureHandler(cfg.corpus_root, cfg.min_figure_px)
 
+    _max_figures = None
     if cfg.max_figures_per_source is not None:
         def _max_figures(row: dict) -> int:
             docs = json.loads(row["retrieved_documents"])
@@ -1147,44 +1292,66 @@ def main():
             }
         print(f"  Loaded {len(priority_ids)} priority question IDs (difficulties: {cfg.priority_difficulties}) from {cfg.difficulty_csv}")
 
-    sampler = StratifiedSampler(
-        data.prevalence_map,
-        data.type_map,
-        data.category_map,
-        cfg.question_type_ratios,
-        cfg.category_ratios,
-        priority_ids=priority_ids,
-        category_first=cfg.category_first,
-    )
+    same_case = {qid: i for i, ids in enumerate(cfg.same_case_ids) for qid in ids}
+    if cfg.fixed_groups:
+        groups = load_fixed_groups(cfg, data.rows, excluded_ids, _max_figures)
+    else:
+        sampler = StratifiedSampler(
+            data.prevalence_map,
+            data.type_map,
+            data.category_map,
+            cfg.question_type_ratios,
+            cfg.category_ratios,
+            priority_ids=priority_ids,
+            category_first=cfg.category_first,
+        )
 
-    # Build correct/incorrect pools with joint stratum keys
-    correct_pool: dict[str, list] = {}
-    incorrect_pool: dict[str, list] = {}
-    for r in data.rows:
-        if r["llm_response"].strip() == r["correct_choice"].strip():
-            key = sampler.get_stratum_key(r, cfg.correct_strata_dimensions)
-            if key:
-                correct_pool.setdefault(key, []).append(r)
-        else:
-            key = sampler.get_stratum_key(r, cfg.incorrect_strata_dimensions)
-            if key:
-                incorrect_pool.setdefault(key, []).append(r)
+        # Build correct/incorrect pools with joint stratum keys
+        correct_pool: dict[str, list] = {}
+        incorrect_pool: dict[str, list] = {}
+        for r in data.rows:
+            if r["llm_response"].strip() == r["correct_choice"].strip():
+                key = sampler.get_stratum_key(r, cfg.correct_strata_dimensions)
+                if key:
+                    correct_pool.setdefault(key, []).append(r)
+            else:
+                key = sampler.get_stratum_key(r, cfg.incorrect_strata_dimensions)
+                if key:
+                    incorrect_pool.setdefault(key, []).append(r)
 
-    print(f"  Correct pool:   { {k: len(v) for k, v in sorted(correct_pool.items())} }")
-    print(f"  Incorrect pool: { {k: len(v) for k, v in sorted(incorrect_pool.items())} }")
+        print(f"  Correct pool:   { {k: len(v) for k, v in sorted(correct_pool.items())} }")
+        print(f"  Incorrect pool: { {k: len(v) for k, v in sorted(incorrect_pool.items())} }")
 
-    n_correct_total = cfg.n_groups * cfg.n_correct
-    n_incorrect_total = cfg.n_groups * cfg.n_incorrect
-    print(f"\n  Sampling {n_correct_total} correct cases ({cfg.n_correct}/group):")
-    correct_groups = sampler.sample_to_groups(correct_pool, n_correct_total, cfg.n_groups, "correct", cfg.correct_strata_dimensions)
-    print(f"  Sampling {n_incorrect_total} incorrect cases ({cfg.n_incorrect}/group):")
-    incorrect_groups = sampler.sample_to_groups(incorrect_pool, n_incorrect_total, cfg.n_groups, "incorrect", cfg.incorrect_strata_dimensions)
+        n_correct_total = cfg.n_groups * cfg.n_correct
+        n_incorrect_total = cfg.n_groups * cfg.n_incorrect
+        print(f"\n  Sampling {n_correct_total} correct cases ({cfg.n_correct}/group):")
+        correct_groups = sampler.sample_to_groups(
+            correct_pool, n_correct_total, cfg.n_groups, "correct", cfg.correct_strata_dimensions,
+            same_case=same_case,
+        )
+        print(f"  Sampling {n_incorrect_total} incorrect cases ({cfg.n_incorrect}/group):")
+        incorrect_groups = sampler.sample_to_groups(
+            incorrect_pool, n_incorrect_total, cfg.n_groups, "incorrect", cfg.incorrect_strata_dimensions,
+            allow_reuse=cfg.reuse_incorrect_if_short, same_case=same_case,
+        )
 
-    groups: list[list] = []
-    for g in range(cfg.n_groups):
-        group_cases = correct_groups[g] + incorrect_groups[g]
-        random.shuffle(group_cases)
-        groups.append(group_cases)
+        groups: list[list] = []
+        for g in range(cfg.n_groups):
+            group_cases = correct_groups[g] + incorrect_groups[g]
+            random.shuffle(group_cases)
+            groups.append(group_cases)
+
+    # A same-case pair could still meet across the correct/incorrect split (one copy
+    # answered right, the other wrong). Fail loudly rather than ship it.
+    for g_idx, group_cases in enumerate(groups, start=1):
+        seen: dict = {}
+        for r in group_cases:
+            ident = same_case.get(r["question_id"], r["question_id"])
+            if ident in seen:
+                raise RuntimeError(
+                    f"group_{g_idx:02d} has the same case twice: {seen[ident]} and {r['question_id']}"
+                )
+            seen[ident] = r["question_id"]
 
     for g_idx, group_cases in enumerate(groups, start=1):
         n_correct_actual = sum(

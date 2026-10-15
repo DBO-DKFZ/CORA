@@ -15,8 +15,8 @@ from scipy import stats
 warnings.filterwarnings("ignore")
 
 RESULTS = Path("results")
-PLOTS   = Path("plots")
-PLOTS.mkdir(exist_ok=True)
+PLOTS   = Path("plots/dermatology/demographics")
+PLOTS.mkdir(parents=True, exist_ok=True)
 
 MODEL_PAIRS = {
     "GPT-5":     (RESULTS / "results_gpt5.csv",          RESULTS / "results_gpt5_rag.csv"),

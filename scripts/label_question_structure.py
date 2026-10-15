@@ -59,7 +59,7 @@ VALID_STRUCTURES = {"one_liner", "short_stem", "vignette"}
 
 
 DEFAULTS = {
-    "input_json":      "/home/t252a/data/derma/medqa_derma_final.json",
+    "input_json":      "/home/t252a/data/dermatology/medqa_derma_final.json",
     "output_csv":      "results/dermatology/question_structure.csv",
     "categories_csv":  "results/dermatology/question_categories_cleaned.csv",
     "model":           "gpt-5",

@@ -57,7 +57,7 @@ import yaml
 
 
 # Reuse the transport / parsing helpers rather than copying them again.
-from item_generation.common.llm import make_client, call_llm, _parse_json, _retry
+from item_generation.common.llm import make_client, call_llm, _parse_json, _retry, TokenLimitError
 from item_generation.pubmed_cases.generate_diagnosis_items import (
     format_case,
     load_records,
@@ -159,6 +159,18 @@ Output ONLY this JSON object, no markdown or extra text:
 {{"predicted_answer":"A","single_correct":true,"has_leakage":false,"stops_before_result":true,"grounded":true,"answerable_without_image":true,"parallel_options":true,"owning_discipline":"gastroenterology","verdict":"keep","reason":"..."}}"""
 
 
+def with_addendum(system, addendum):
+    """Insert config-supplied, specialty-specific rules just before the prompt's
+    output-format block. Empty addendum -> prompt unchanged, so specialties that
+    don't set one keep the exact prompt their items were generated with."""
+    addendum = (addendum or "").strip()
+    if not addendum:
+        return system
+    marker = "Output ONLY this JSON object"
+    i = system.rfind(marker)
+    return system[:i] + addendum + "\n\n" + system[i:]
+
+
 def load_config(path):
     with open(path, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f) or {}
@@ -179,11 +191,19 @@ def verify_item(client, cfg, vignette, item, case_text, verbose):
         f"SHARED VIGNETTE SHOWN TO THE READER:\n{vignette}\n\n"
         f"QUESTION UNDER REVIEW:\n{json.dumps(item, ensure_ascii=False)}"
     )
-    raw = _retry(
-        lambda: call_llm(client, vmodel, vprovider,
-                         VERIFIER_SYSTEM.format(specialty=cfg["specialty"]), user, max_tokens=600),
-        verbose=verbose, what="verify",
-    )
+    try:
+        raw = _retry(
+            lambda: call_llm(client, vmodel, vprovider,
+                             with_addendum(VERIFIER_SYSTEM.format(specialty=cfg["specialty"]),
+                                           cfg.get("verifier_addendum")),
+                             user, max_tokens=600,
+                             reasoning_effort=cfg.get("verifier_reasoning_effort"),
+                             hard_max_tokens=cfg.get("verifier_max_tokens")),
+            verbose=verbose, what="verify",
+        )
+    except TokenLimitError:
+        # No verdict -> the item is rejected; the marker lets process_case flag why.
+        return {"token_limit": True}
     if raw is None:
         return None
     try:
@@ -303,7 +323,8 @@ def process_case(record, gen_client, ver_client, cfg, verbose):
             "body_chars": body_len,
         }
     case_text = format_case(record, body_char_limit)
-    system = GENERATOR_SYSTEM.format(specialty=cfg["specialty"])
+    system = with_addendum(GENERATOR_SYSTEM.format(specialty=cfg["specialty"]),
+                           cfg.get("generator_addendum"))
     # temp 0 is greedy decoding, and greedy decoding is what produces the
     # degenerate failure mode -- the model loops and echoes the schema
     # template's placeholders back verbatim instead of filling them in.
@@ -311,12 +332,48 @@ def process_case(record, gen_client, ver_client, cfg, verbose):
     # fail); temp 0.4 degenerated 3/20 and had no parse failures. Config-driven
     # so the verifier and other generators keep their existing temp-0 behaviour.
     gen_temperature = cfg.get("generation_temperature", 0)
-    raw = _retry(
-        lambda: call_llm(gen_client, cfg["model"], cfg["provider"], system, case_text,
-                         max_tokens=6000, temperature=gen_temperature),
-        verbose=verbose, what="generate",
-    )
+    # generation_max_tokens is now ENFORCED (sent as max_tokens); before
+    # 2026-10-11 call_llm silently dropped it. generation_reasoning_effort was
+    # added the same day: GLM-5.3 on Together had started thinking ~20-35k
+    # tokens per case (vs a few k on 2026-10-05), and a cap alone just cut every
+    # call off mid-thought. A call that hits the cap is recorded as a drop
+    # below, not retried, since a retry would pay for the same cut-off again.
+    try:
+        raw = _retry(
+            lambda: call_llm(gen_client, cfg["model"], cfg["provider"], system, case_text,
+                             max_tokens=cfg.get("generation_max_tokens", 6000), temperature=gen_temperature,
+                             reasoning_effort=cfg.get("generation_reasoning_effort"),
+                             hard_max_tokens=cfg.get("generation_max_tokens")),
+            verbose=verbose, what="generate",
+        )
+    except TokenLimitError:
+        if verbose:
+            tqdm.tqdm.write(f"  {record.get('pmcid')} hit generation_max_tokens -- recorded as GEN_TOKEN_LIMIT")
+        return {
+            "source_pmcid": record.get("pmcid"),
+            "source_pmid": record.get("pmid"),
+            "source_doi": record.get("doi"),
+            "source_title": record.get("title"),
+            "source_journal": record.get("journal"),
+            "earliest_public_date": record.get("earliest_public_date"),
+            "specialty": cfg["specialty"],
+            "vignette": None,
+            "diagnosis_item": None,
+            "investigation_item": None,
+            "requires_image": None,
+            "segments": None,
+            "flags": ["GEN_TOKEN_LIMIT"],
+            "diagnosis_kept": False,
+            "investigation_kept": False,
+            "pair_kept": False,
+            "gen_model": cfg["model"],
+            "gen_reasoning_effort": cfg.get("generation_reasoning_effort"),
+        }
     if raw is None:
+        # GLM-5.3 can spend the whole budget reasoning and return no content
+        # (finish_reason=length). No row is written, so a resume retries it.
+        if verbose:
+            tqdm.tqdm.write(f"  empty generation for {record.get('pmcid')} (token budget used up?) -- will retry on resume")
         return None
     try:
         pair = _parse_json(raw)
@@ -328,7 +385,33 @@ def process_case(record, gen_client, ver_client, cfg, verbose):
     vignette = pair.get("vignette")
     dx_item = pair.get("diagnosis_item") or {}
     ix_item = pair.get("investigation_item") or {}
+    if "diagnosis_item" in pair and pair["diagnosis_item"] is None:
+        # The prompt's sanctioned way of saying "this case cannot support a
+        # diagnosis question". Record it as a drop: returning None here would
+        # pay to regenerate the same refusal on every resume.
+        return {
+            "source_pmcid": record.get("pmcid"),
+            "source_pmid": record.get("pmid"),
+            "source_doi": record.get("doi"),
+            "source_title": record.get("title"),
+            "source_journal": record.get("journal"),
+            "earliest_public_date": record.get("earliest_public_date"),
+            "specialty": cfg["specialty"],
+            "vignette": vignette,
+            "diagnosis_item": None,
+            "investigation_item": None,
+            "requires_image": pair.get("requires_image"),
+            "diagnosis_basis": pair.get("diagnosis_basis"),
+            "segments": pair.get("segments"),
+            "flags": ["NO_DIAGNOSIS_ITEM"],
+            "diagnosis_kept": False,
+            "investigation_kept": False,
+            "pair_kept": False,
+            "gen_model": cfg["model"],
+        }
     if not vignette or not dx_item or not ix_item:
+        if verbose:
+            tqdm.tqdm.write(f"  incomplete generation for {record.get('pmcid')} (missing vignette or item) -- will retry on resume")
         return None
 
     pmcid = record.get("pmcid") or ""
@@ -360,6 +443,8 @@ def process_case(record, gen_client, ver_client, cfg, verbose):
         flags.append("NON_PARALLEL_OPTIONS")
     if not in_scope:
         flags.append("OUT_OF_SCOPE")
+    if dx_verdict.get("token_limit") or ix_verdict.get("token_limit"):
+        flags.append("VERIFIER_TOKEN_LIMIT")
 
     return {
         "source_pmcid": record.get("pmcid"),
@@ -375,6 +460,9 @@ def process_case(record, gen_client, ver_client, cfg, verbose):
         "diagnosis_item": _item_row(dx_item, dx_key, dx_pred, dx_verdict),
         "investigation_item": _item_row(ix_item, ix_key, ix_pred, ix_verdict),
         "requires_image": pair.get("requires_image"),
+        # Only asked for when a generator_addendum requests it (ophthalmology:
+        # "pattern" vs "integrative"); None everywhere else.
+        "diagnosis_basis": pair.get("diagnosis_basis"),
         # Audit trail only. Must NOT reach the physician-facing export.
         "segments": pair.get("segments"),
         "flags": flags,
@@ -382,6 +470,10 @@ def process_case(record, gen_client, ver_client, cfg, verbose):
         "investigation_kept": ix_kept,
         "pair_kept": pair_kept,
         "gen_model": cfg["model"],
+        # Rows made before 2026-10-11 ~15:30 lack these keys: they ran at the
+        # provider's default (long) thinking.
+        "gen_reasoning_effort": cfg.get("generation_reasoning_effort"),
+        "verifier_reasoning_effort": cfg.get("verifier_reasoning_effort"),
     }
 
 

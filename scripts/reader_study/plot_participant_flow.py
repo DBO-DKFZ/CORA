@@ -23,7 +23,7 @@ Usage:
   python scripts/reader_study/plot_participant_flow.py
   python scripts/reader_study/plot_participant_flow.py \
       --responses results/dermatology/reader_study/responses.csv \
-      --out plots/reader_study/participant_flow --dpi 400
+      --out plots/dermatology/reader_study/participant_flow --dpi 400
 """
 
 import argparse
@@ -58,7 +58,7 @@ def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--responses", default="results/dermatology/reader_study/responses.csv",
                    help="checked against N_ANALYSED; pass '' to skip")
-    p.add_argument("--out", default="plots/reader_study/participant_flow")
+    p.add_argument("--out", default="plots/dermatology/reader_study/participant_flow")
     p.add_argument("--dpi", type=int, default=400)
     return p.parse_args()
 

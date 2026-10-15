@@ -54,7 +54,7 @@ import csv_merge_utils
 load_dotenv()
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-parser.add_argument("--input", default="/home/t252a/data/derma/medqa_derma_final.json",
+parser.add_argument("--input", default="/home/t252a/data/dermatology/medqa_derma_final.json",
                     help="Question pool JSON (default: the dermatology run's final set)")
 parser.add_argument("--output-dir", default="results",
                     help="Directory for the sidecar CSV and question_categories_cleaned.csv (default: results)")

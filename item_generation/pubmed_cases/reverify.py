@@ -48,8 +48,8 @@ import tqdm
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from item_generation.pubmed_cases.generate_paired_items import load_config  # noqa: E402  (also loads .env)
-from item_generation.common.llm import make_client, call_llm, _parse_json, _retry  # noqa: E402
+from item_generation.pubmed_cases.generate_paired_items import load_config, with_addendum  # noqa: E402  (also loads .env)
+from item_generation.common.llm import make_client, call_llm, _parse_json, _retry, TokenLimitError  # noqa: E402
 
 
 BLIND_SYSTEM = """You are reviewing a multiple-choice item for a physician reader study. You are shown ONLY what the reader will see: a clinical vignette and two questions asked from it. You are NOT shown the source case report, and you must not assume facts that are not in the vignette.
@@ -74,6 +74,21 @@ Output ONLY this JSON object, no markdown or extra text:
 {{"answerable_from_vignette":true,"circular":false,"stem_names_an_option":false,"contradicted_by_stem":false,"workup_sequence_plausible":true,"missing_expected_workup":"","blind_answer":"A","investigation_reasonable":true,"missing_information":"","reason":"..."}}"""
 
 
+# Opt-in via check_giveaway_finding. Added for ophthalmology, where the written
+# exam finding is often the diagnosis itself, which makes an item trivially easy
+# without making it broken -- hence advisory unless giveaway_finding_gates is set.
+GIVEAWAY_FIELD = """- giveaway_finding: true if the vignette reports one examination or imaging finding - a named sign, an eponym, or a description so characteristic - that a {specialty} specialist would recognise as settling the keyed diagnosis on its own, so the rest of the vignette is not needed to answer. A finding that merely narrows the differential does not count.
+"""
+
+
+def blind_system(cfg):
+    system = BLIND_SYSTEM
+    if cfg.get("check_giveaway_finding"):
+        system = system.replace("- blind_answer:", GIVEAWAY_FIELD.replace("{specialty}", "{{specialty}}") + "- blind_answer:")
+        system = system.replace('"missing_expected_workup":"",', '"missing_expected_workup":"","giveaway_finding":false,')
+    return with_addendum(system.format(specialty=cfg["specialty"]), cfg.get("blind_addendum"))
+
+
 def build_user(row):
     dx, ix = row["diagnosis_item"], row["investigation_item"]
 
@@ -90,12 +105,18 @@ def build_user(row):
 
 
 def check_row(row, client, cfg):
-    system = BLIND_SYSTEM.format(specialty=cfg["specialty"])
-    raw = _retry(
-        lambda: call_llm(client, cfg.get("verifier_model", cfg["model"]),
-                         cfg.get("verifier_provider", cfg["provider"]),
-                         system, build_user(row), max_tokens=700),
-        attempts=3, what="blind-verify")
+    system = blind_system(cfg)
+    try:
+        raw = _retry(
+            lambda: call_llm(client, cfg.get("verifier_model", cfg["model"]),
+                             cfg.get("verifier_provider", cfg["provider"]),
+                             system, build_user(row), max_tokens=700,
+                             reasoning_effort=cfg.get("verifier_reasoning_effort"),
+                             hard_max_tokens=cfg.get("blind_max_tokens")),
+            attempts=3, what="blind-verify")
+    except TokenLimitError:
+        # Non-empty, so a resume does not pay for the same cut-off again; gated below.
+        return {"token_limit": True}
     if raw is None:
         return None
     try:
@@ -138,7 +159,8 @@ def main():
             bar.update(1)
     bar.close()
 
-    fails = {"circular": [], "contradicted": [], "stem_names": []}
+    fails = {"circular": [], "contradicted": [], "stem_names": [], "giveaway": []}
+    giveaway_gates = bool(cfg.get("giveaway_finding_gates"))
     for r in rows:
         bc = r.get("blind_check")
         if not bc:
@@ -148,8 +170,13 @@ def main():
             bad.append("CIRCULAR"); fails["circular"].append(r)
         if bc.get("contradicted_by_stem") is True:
             bad.append("CONTRADICTED"); fails["contradicted"].append(r)
+        if bc.get("token_limit"):
+            # Never let an item through unchecked.
+            bad.append("BLIND_TOKEN_LIMIT")
         if bc.get("stem_names_an_option") is True:
             bad.append("STEM_NAMES_OPTION"); fails["stem_names"].append(r)
+        if giveaway_gates and bc.get("giveaway_finding") is True:
+            bad.append("GIVEAWAY_FINDING"); fails["giveaway"].append(r)
         if bad:
             r["flags"] = [f for f in r.get("flags", []) if f not in bad] + bad
             r["pair_kept"] = False
@@ -186,6 +213,8 @@ def main():
             advisory.append("ODD_WORKUP_SEQUENCE")
         if missing:
             advisory.append("MISSING_EXPECTED_LABS")
+        if not giveaway_gates and bc.get("giveaway_finding") is True:
+            advisory.append("GIVEAWAY_FINDING")
         if advisory:
             r["flags"] = [f for f in r.get("flags", []) if f not in advisory] + advisory
 
@@ -199,6 +228,9 @@ def main():
     print(f"[advisory] unanswerable from vignette: {len(unanswerable)}")
     print(f"[advisory] odd workup order: {len(odd)}")
     print(f"[advisory] missing key labs: {len(miss)}")
+    if cfg.get("check_giveaway_finding"):
+        give = [r for r in rows if "GIVEAWAY_FINDING" in r.get("flags", [])]
+        print(f"[{'gate' if giveaway_gates else 'advisory'}] giveaway finding: {len(give)}")
     print(f"pair_kept after this pass  : {kept}")
 
     shown = {id(r) for r in fails["circular"][:5]}

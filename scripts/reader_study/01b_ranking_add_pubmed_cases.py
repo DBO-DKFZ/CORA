@@ -16,6 +16,7 @@ Usage:
 """
 
 import argparse
+import glob
 import importlib.util
 import json
 import random
@@ -32,7 +33,29 @@ _sq = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_sq)
 
 
-def load_usable(input_csv: Path) -> tuple[list[dict], list[dict]]:
+def load_exclude_ids(patterns: list[str]) -> set[str]:
+    """Question ids listed in JSON exclusion files (same format as 01's exclude_ids_from)."""
+    ids: set[str] = set()
+    for pattern in patterns:
+        path_pattern = pattern if Path(pattern).is_absolute() else str(REPO_ROOT / pattern)
+        paths = glob.glob(path_pattern, recursive=True)
+        if not paths:
+            raise SystemExit(f"--exclude-ids-from: no file matches {pattern}")
+        for path in paths:
+            with open(path, encoding="utf-8") as f:
+                items = json.load(f)
+            if isinstance(items, dict):
+                items = next((v for v in items.values() if isinstance(v, list)), [])
+            for item in items:
+                if isinstance(item, dict):
+                    for key in ("question_id", "id", "qid", "ID"):
+                        if key in item:
+                            ids.add(str(item[key]))
+                            break
+    return ids
+
+
+def load_usable(input_csv: Path, exclude_ids: set[str] | None = None) -> tuple[list[dict], list[dict]]:
     """Return (correct, incorrect) rows that are complete enough to build a case from."""
     import csv
 
@@ -48,6 +71,11 @@ def load_usable(input_csv: Path) -> tuple[list[dict], list[dict]]:
         and _sq.DataLoader._citations_resolve(r)
     ]
     print(f"  {len(usable)} usable (parseable citations, valid answer, parseable documents)")
+
+    if exclude_ids:
+        before = len(usable)
+        usable = [r for r in usable if r["question_id"] not in exclude_ids]
+        print(f"  {before - len(usable)} excluded by --exclude-ids-from ({len(usable)} remaining)")
 
     correct = [r for r in usable if r["llm_response"].strip() == r["correct_choice"].strip()]
     incorrect = [r for r in usable if r["llm_response"].strip() != r["correct_choice"].strip()]
@@ -76,11 +104,14 @@ def main() -> None:
     p.add_argument("--merge-into", type=Path, default=None,
                    help="Existing manifests dir (group_XX/group_XX.json) to append these cases "
                         "into, renumbering case_index. Omit to only write --output-dir.")
+    p.add_argument("--exclude-ids-from", nargs="+", default=[],
+                   help="JSON files (globs, relative to the repo root) whose question_ids are left out "
+                        "of sampling, same format as exclude_ids_from in the sampling configs.")
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args()
 
     random.seed(args.random_seed)
-    correct, incorrect = load_usable(args.input_csv)
+    correct, incorrect = load_usable(args.input_csv, load_exclude_ids(args.exclude_ids_from))
 
     need_c = args.n_groups * args.n_correct
     need_i = args.n_groups * args.n_incorrect

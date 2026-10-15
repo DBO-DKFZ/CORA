@@ -68,6 +68,10 @@ class Arm:
         self.n_groups = sc["n_groups"]
         self.clean_model = f"{sc.get('provider', '?')}/{sc.get('model', '?')}"
         self.pubmed = cfg.get("pubmed")
+        if sc.get("fixed_groups") and self.pubmed:
+            # 01 already places the hand-picked PubMed cases; 01b would add random ones on top.
+            raise SystemExit(f"{self.sample_config.name} uses fixed_groups, so remove the `pubmed:` block from "
+                             f"{self.path.name} (list PubMed cases in the picks file, pubmed_input_csv in the sample config)")
         self.cases_per_group = sc["n_correct"] + sc["n_incorrect"] + (
             self.pubmed["n_correct"] + self.pubmed["n_incorrect"] if self.pubmed else 0)
         self.incorrect_per_group = sc["n_incorrect"] + (self.pubmed["n_incorrect"] if self.pubmed else 0)
@@ -79,6 +83,8 @@ class Arm:
         # the results CSVs the cases were sampled from (06b looks up their raw retrieved text)
         self.results_csvs = [REPO_ROOT / sc["input_csv"]] + ([REPO_ROOT / self.pubmed["input_csv"]]
                                                              if self.pubmed and self.pubmed.get("input_csv") else [])
+        if sc.get("pubmed_input_csv"):          # hand-picked PubMed cases (fixed_groups)
+            self.results_csvs.append(REPO_ROOT / sc["pubmed_input_csv"])
         self.remote_prefix = cfg["upload"]["remote_prefix"]
         self.form = cfg["form"]
         if self.form["type"] not in FORM_SCRIPTS:
@@ -271,6 +277,7 @@ def commands(arm: Arm, stage: str, dry: bool) -> list[list[str]]:
                 "--n-groups", arm.n_groups, "--n-correct", p["n_correct"], "--n-incorrect", p["n_incorrect"],
                 "--output-dir", arm.workdir / ".pubmed_only",
                 *(["--input-csv", REPO_ROOT / p["input_csv"]] if p.get("input_csv") else []),
+                *(["--exclude-ids-from", *p["exclude_ids_from"]] if p.get("exclude_ids_from") else []),
                 *([] if dry else ["--merge-into", out]), *d,
             ))
         if arm.investigation is not None and not dry:
@@ -313,6 +320,8 @@ def commands(arm: Arm, stage: str, dry: bool) -> list[list[str]]:
         return [py("06_upload_files.py", "--input-dir", arm.final, "--remote-prefix", arm.remote_prefix)]
     if stage == "form":
         extra = ["--template-form", arm.form["template_form"]] if arm.form["type"] == "ranking" else []
+        if arm.form.get("theme_form"):
+            extra += ["--theme-form", arm.form["theme_form"]]
         return [py(FORM_SCRIPTS[arm.form["type"]], "--input-dir", arm.final, "--specialty", arm.specialty, *extra, *d)]
     raise ValueError(stage)
 

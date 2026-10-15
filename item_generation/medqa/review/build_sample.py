@@ -43,7 +43,7 @@ CHECKLIST_ITEMS = [
     _CASE_REPORT_CHECKLIST[4],  # is the keyed next investigation the right next step
 ]
 
-MEDQA_JSON_TEMPLATE = "/home/t252a/data/derma/medqa_{specialty}.json"
+MEDQA_JSON_TEMPLATE = "/home/t252a/data/{specialty}/medqa_{specialty}.json"
 
 
 def specialty_from_input_path(input_path):

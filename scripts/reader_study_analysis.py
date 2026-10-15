@@ -2,10 +2,28 @@
 Reader Study Analysis Script
 Covers all analyses from Section 7.2 of the analysis protocol.
 
+Usage
+-----
+  python scripts/reader_study_analysis.py                      # dermatology
+  python scripts/reader_study_analysis.py --domain gastro      # every gastro arm
+  python scripts/reader_study_analysis.py --domain uro --arm ranking
+  python scripts/reader_study_analysis.py --domain gastro uro  # pooled, per arm
+  python scripts/reader_study_analysis.py --domain derma gastro uro --arm mcq
+
+Pooling stacks the domains' rows (dermatology counts as MCQ) and prefixes pid /
+question_id with the domain, so every response weighs the same.
+
+Each analysis step runs on its own: if one cannot be computed (missing column,
+too few raters, model fails to fit, ...) it prints a SKIPPED line and the rest
+still run. A summary of skipped steps is printed at the end.
+
 Inputs
 ------
 responses.csv     : one row per physician × question pair
 source_ratings.csv: one row per physician × question × citation triple
+
+For a ranking arm (responses.csv with the rr_* columns from combine_results.py),
+MRR and the rank-based RAIR_RR / RSR_RR are reported after RAIR / RSR.
 
 Notes on question-level vs physician-question-level citation support
 --------------------------------------------------------------------
@@ -38,8 +56,11 @@ Skipped with a message if not provided, or if kappa < 0.6.
 from __future__ import annotations
 
 import argparse
+import os
+import traceback
 import warnings
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -56,10 +77,29 @@ warnings.filterwarnings("ignore", category=sm.tools.sm_exceptions.ConvergenceWar
 
 # ─────────────────────────── CLI ────────────────────────────────────────────
 
+RESULTS_DIR = Path("./results")
+DOMAIN_ALIASES = {
+    "derma": "dermatology", "gastro": "gastroenterology",
+    "uro": "urology", "ophtho": "ophthalmology", "eye": "ophthalmology",
+}
+ARMS = ("mcq", "ranking")
+
+
 def parse_args():
     p = argparse.ArgumentParser(description="Reader study statistical analysis")
-    p.add_argument("--responses",        default="./results/dermatology/reader_study/responses.csv")
-    p.add_argument("--source_ratings",   default="./results/dermatology/reader_study/source_ratings.csv")
+    p.add_argument("--domain", nargs="+", default=None,
+                   help="Specialty, e.g. dermatology / gastroenterology / urology "
+                        "(short forms derma / gastro / uro / ophtho also work). "
+                        "Finds the CSVs under results/<domain>/reader_study/. "
+                        "Give two or more to pool them (per arm; dermatology "
+                        "counts as MCQ). Default: dermatology, unless "
+                        "--responses is given")
+    p.add_argument("--arm", choices=ARMS, default=None,
+                   help="Only run this arm. Default: every arm found")
+    p.add_argument("--responses",        default=None,
+                   help="Explicit responses CSV (overrides --domain/--arm)")
+    p.add_argument("--source_ratings",   default=None,
+                   help="Explicit source_ratings CSV (overrides --domain/--arm)")
     p.add_argument("--llm_judge_csv",    default=None,
                    help="Optional CSV with LLM-judge ratings for kappa validation")
     p.add_argument("--alt_responses_csv",     default=None,
@@ -239,9 +279,90 @@ def sig_flag(p: float, alpha: float = 0.05) -> str:
 
 # ─────────────────────────── data loading ───────────────────────────────────
 
-def load_data(args):
-    resp = pd.read_csv(args.responses)
-    src  = pd.read_csv(args.source_ratings)
+def _domain_arm_files(domain: str) -> dict[str, tuple[str, str]]:
+    """{arm: (responses_csv, source_ratings_csv)} found for one domain.
+
+    Arm subfolders (<arm>/<domain>_<arm>_*.csv) if present, else the flat
+    responses.csv / source_ratings.csv, which is the MCQ-style dermatology study."""
+    base = RESULTS_DIR / domain / "reader_study"
+    if not base.is_dir():
+        known = sorted(p.parent.name for p in RESULTS_DIR.glob("*/reader_study"))
+        sys.exit(f"No reader study folder at {base}. Known domains: {', '.join(known)}")
+    found = {}
+    for arm in ARMS:
+        r = base / arm / f"{domain}_{arm}_responses.csv"
+        s = base / arm / f"{domain}_{arm}_source_ratings.csv"
+        if r.exists() or s.exists():
+            found[arm] = (str(r), str(s))
+    if not found and (base / "responses.csv").exists():
+        found["mcq"] = (str(base / "responses.csv"), str(base / "source_ratings.csv"))
+    return found
+
+
+def resolve_inputs(args) -> list[tuple[str, list[tuple[str | None, str, str]]]]:
+    """Return one (label, parts) per run; parts = [(domain_tag, responses_csv,
+    source_ratings_csv), ...]. A single-domain run has one part with tag None;
+    a pooled run has one part per domain.
+
+    Explicit --responses/--source_ratings win over --domain."""
+    if args.responses or args.source_ratings:
+        if not (args.responses and args.source_ratings):
+            sys.exit("Pass both --responses and --source_ratings, or use --domain.")
+        return [("custom", [(None, args.responses, args.source_ratings)])]
+
+    domains = [DOMAIN_ALIASES.get(d.lower(), d.lower())
+               for d in (args.domain or ["dermatology"])]
+    domains = list(dict.fromkeys(domains))  # drop repeats, keep order
+    files = {d: _domain_arm_files(d) for d in domains}
+    arms = [args.arm] if args.arm else list(ARMS)
+
+    runs = []
+    if len(domains) == 1:
+        d = domains[0]
+        flat = not (RESULTS_DIR / d / "reader_study" / "mcq").is_dir()
+        for arm in arms:
+            if arm in files[d]:
+                label = d if flat else f"{d} / {arm}"
+                runs.append((label, [(None, *files[d][arm])]))
+    else:
+        for arm in arms:
+            have = [d for d in domains if arm in files[d]]
+            missing = [d for d in domains if arm not in files[d]]
+            if len(have) < 2:
+                print(f"  note: {arm} arm not pooled -- found only for "
+                      f"{', '.join(have) or 'no domain'}")
+                continue
+            if missing:
+                print(f"  note: pooled {arm} arm leaves out {', '.join(missing)} "
+                      "(no data for that arm)")
+            label = f"POOLED {' + '.join(have)} / {arm}"
+            runs.append((label, [(d, *files[d][arm]) for d in have]))
+    if not runs:
+        what = f"arm '{args.arm}'" if args.arm else "any arm"
+        sys.exit(f"Nothing to run for {what} in {', '.join(domains)}. "
+                 "Run scripts/reader_study/combine_results.py first?")
+    return runs
+
+
+def _read_parts(parts, kind: int) -> pd.DataFrame:
+    """Read and stack one CSV kind (1 = responses, 2 = source_ratings) across
+    the parts. When pooling, pid and question_id get a '<domain>:' prefix so
+    ids from different studies can never collide, and a `domain` column is added."""
+    frames = []
+    for part in parts:
+        df = pd.read_csv(part[kind])
+        tag = part[0]
+        if tag is not None:
+            df["pid"] = tag + ":" + df["pid"].astype(str)
+            df["question_id"] = tag + ":" + df["question_id"].astype(str)
+            df.insert(0, "domain", tag)
+        frames.append(df)
+    return frames[0] if len(frames) == 1 else pd.concat(frames, ignore_index=True)
+
+
+def load_data(parts):
+    resp = _read_parts(parts, 1)
+    src  = _read_parts(parts, 2)
 
     # Derive question-level citation support by aggregating over ALL raters
     q_cite = (src.groupby("question_id")
@@ -603,6 +724,98 @@ def rair_rsr_by_citation_support(d: pd.DataFrame, ini: np.ndarray, fin: np.ndarr
         print("    collapse signal here.")
 
 
+def _flag(d: pd.DataFrame, col: str) -> np.ndarray:
+    """Boolean column that may hold blanks (combine_results.py writes None when
+    a ranking is missing); blanks count as False."""
+    return d[col].fillna(False).astype(bool).to_numpy()
+
+
+def rair_rsr_rr(d: pd.DataFrame, bootstrap_n: int, seed: int):
+    """Ranking arm only: MRR and the rank-based reliance metrics, on the
+    answered-only frame from rair_rsr_overall(). Skipped for MCQ arms.
+
+      MRR      mean 1 / (rank of the correct diagnosis), unaided and assisted
+      RAIR_RR  share of rr_cora_higher items where the correct diagnosis moved up
+      RSR_RR   share of rr_cora_lower items where it did not move down
+
+    CORA gives only a top-1 answer, so "CORA ranks the correct diagnosis
+    higher/lower than the reader" is read through that pick (flags written by
+    combine_results.py): rr_cora_higher = CORA right and the reader's unaided
+    rank of the correct answer > 1; rr_cora_lower = CORA wrong and the reader
+    had the correct answer above CORA's pick. Items where the reader already
+    ranked CORA's wrong pick higher are in neither set."""
+    if "rr_cora_higher" not in d.columns:
+        return
+    section("RANKING ARM: MRR, RAIR_RR / RSR_RR  (rank-based reliance)")
+    print("\n  CORA outputs a single answer, not a ranking: RR sets are defined through")
+    print("  CORA's top-1 pick. 'Moved up' / 'not moved down' compare the final and")
+    print("  initial rank of the correct diagnosis; reaching rank 1 is not required.")
+
+    higher = _flag(d, "rr_cora_higher")
+    lower  = _flag(d, "rr_cora_lower")
+    up     = _flag(d, "correct_moved_up")
+    down   = _flag(d, "correct_moved_down")
+    rr_ini = 1 / d["initial_rank_correct"].to_numpy(float)
+    rr_fin = 1 / d["final_rank_correct"].to_numpy(float)
+    pid    = d["pid"].to_numpy()
+
+    def metrics(ix):
+        h, l = higher[ix], lower[ix]
+        return {
+            "mrr_unaided":  np.nanmean(rr_ini[ix]),
+            "mrr_assisted": np.nanmean(rr_fin[ix]),
+            "rair_rr":      up[ix][h].mean()    if h.sum() else np.nan,
+            "rsr_rr":       (~down[ix])[l].mean() if l.sum() else np.nan,
+        }
+
+    pt = metrics(np.arange(len(d)))
+    boot = {k: [] for k in pt}
+    for ridx in _cluster_bootstrap(pid, bootstrap_n, seed):
+        for k, v in metrics(ridx).items():
+            boot[k].append(v)
+
+    def _ci(k):
+        a = np.array(boot[k], float)
+        a = a[~np.isnan(a)]
+        return (np.percentile(a, 2.5), np.percentile(a, 97.5)) if a.size else (np.nan, np.nan)
+
+    n_neither = int((~higher & ~lower).sum())
+    print(f"\n  N = {len(d)} answered items, {d['pid'].nunique()} physicians")
+    print(f"  RAIR_RR set (CORA higher): {int(higher.sum())}   RSR_RR set (CORA lower): "
+          f"{int(lower.sum())}   neither: {n_neither}")
+
+    counts = {"rair_rr": (int(up[higher].sum()), int(higher.sum())),
+              "rsr_rr":  (int((~down)[lower].sum()), int(lower.sum()))}
+    print("\n  Mean reciprocal rank of the correct diagnosis")
+    for label, k in [("MRR unaided", "mrr_unaided"), ("MRR + RAG", "mrr_assisted")]:
+        lo, hi = _ci(k)
+        print(f"    {label:<28} {pt[k]:.3f}   95 % CI [{lo:.3f}, {hi:.3f}]")
+    print("\n  Rank-based appropriate reliance")
+    for label, k in [("RAIR_RR  (moved correct up)", "rair_rr"),
+                     ("RSR_RR   (did not move down)", "rsr_rr")]:
+        lo, hi = _ci(k)
+        num, den = counts[k]
+        est = f"{pt[k]*100:5.1f}%" if den else "  n/a"
+        print(f"    {label:<28} {num:3d}/{den:3d} = {est}   95 % CI [{lo*100:4.1f}, {hi*100:4.1f}]")
+
+    # EXPLORATORY: same any-vs-none citation-support split as for RAIR / RSR.
+    MIN_DENOM = 10
+    sup = d["any_source_supports"].fillna(False).astype(bool).to_numpy()
+    print("\n  EXPLORATORY (not preregistered): RAIR_RR / RSR_RR by citation support")
+    print("  (reader's own ratings, >=1 cited source rated Supports)")
+
+    def _p(x):
+        return "  n/a" if np.isnan(x) else f"{x*100:5.1f}%"
+
+    for label, base, ok in [("RAIR_RR", higher, up), ("RSR_RR", lower, ~down)]:
+        print(f"\n  {label}:")
+        for name, mask in [("any ", sup), ("none", ~sup)]:
+            num, den = int(ok[base & mask].sum()), int((base & mask).sum())
+            est, clo, chi = wilson(num, den)
+            flag = "   <-- n<10: TOO SMALL for stable estimation" if den < MIN_DENOM else ""
+            print(f"    {name} {num:3d}/{den:3d} = {_p(est)}   Wilson [{_p(clo)},{_p(chi)}]{flag}")
+
+
 def _agreement_stats(df: pd.DataFrame, unit_cols, cat_col: str) -> dict:
     """Inter-rater agreement for a binary rating across a rotating set of
     physicians. The design is not fully crossed (each unit is rated by a
@@ -630,6 +843,8 @@ def _agreement_stats(df: pd.DataFrame, unit_cols, cat_col: str) -> dict:
     counts = counts[n >= 2]            # need >=2 raters to measure agreement
     n = counts.sum(1)
     q = counts.shape[1]
+    if counts.shape[0] == 0:           # e.g. an arm with one reader per question so far
+        return None
 
     # raw pairwise agreement
     pa_unit = (counts * (counts - 1)).sum(1) / (n * (n - 1))
@@ -678,6 +893,9 @@ def inter_rater_agreement(resp: pd.DataFrame, src: pd.DataFrame):
     ]
     for label, df, unit_cols, cat_col in specs:
         r = _agreement_stats(df, unit_cols, cat_col)
+        if r is None:
+            print(f"\n  {label}\n    no unit rated by >=2 physicians -- skipped")
+            continue
         prev = ", ".join(f"{c}={p:.2f}" for c, p in zip(r["cats"], r["prev"]))
         print(f"\n  {label}")
         print(f"    units (>=2 raters) = {r['n_units']}   "
@@ -905,48 +1123,101 @@ def agentic_vs_simple_rag(src_main: pd.DataFrame,
 
 # ─────────────────────────── main ───────────────────────────────────────────
 
-def main():
-    args = parse_args()
+def safe(skipped: list[str], label: str, fn, *a, **kw):
+    """Run one analysis step; on any error print why it was skipped and go on.
+    Set READER_STUDY_DEBUG=1 to see the full traceback."""
+    try:
+        return fn(*a, **kw)
+    except Exception as e:
+        print(f"\n  !! SKIPPED: {label} could not be computed "
+              f"({type(e).__name__}: {e})")
+        if os.environ.get("READER_STUDY_DEBUG"):
+            traceback.print_exc()
+        skipped.append(label)
+        return None
 
+
+def run_one(label: str, parts, args):
+    pooled = len(parts) > 1
     print("=" * 70)
-    print("  READER STUDY ANALYSIS  —  Section 7.2")
+    print(f"  READER STUDY ANALYSIS  —  Section 7.2  —  {label}")
     print("=" * 70)
-    print(f"\n  responses:        {args.responses}")
-    print(f"  source_ratings:   {args.source_ratings}")
-    print(f"  bootstrap n:      {args.bootstrap_n:,}")
+    for _, responses_csv, source_ratings_csv in parts:
+        print(f"\n  responses:        {responses_csv}")
+        print(f"  source_ratings:   {source_ratings_csv}")
+    print(f"\n  bootstrap n:      {args.bootstrap_n:,}")
     print(f"  random seed:      {args.seed}")
 
-    resp, src, q_cite = load_data(args)
+    skipped: list[str] = []
+    loaded = safe(skipped, "loading data", load_data, parts)
+    if loaded is None:
+        return skipped
+    resp, src, q_cite = loaded
 
     print(f"\n  Physicians:                 {resp['pid'].nunique()}")
     print(f"  Physician-question pairs:   {len(resp)}")
     print(f"  Unique questions:           {resp['question_id'].nunique()}")
     print(f"  Question-citation ratings:  {len(src)}")
+    if pooled:
+        print("\n  Pooled by simple stacking: each response counts once, so")
+        print("  domains with more responses weigh more. Ids are prefixed by domain.")
+        for dom, g in resp.groupby("domain", sort=False):
+            print(f"    {dom:<18} physicians {g['pid'].nunique():3d}   "
+                  f"pairs {len(g):4d}   questions {g['question_id'].nunique():4d}")
+
+    bn, seed, rseed = args.bootstrap_n, args.seed, args.reliance_seed
 
     # Primary
-    primary_analysis(resp, args.bootstrap_n, args.seed)
+    safe(skipped, "primary delta accuracy", primary_analysis, resp, bn, seed)
 
     # Descriptive
-    descriptive_change_rates(resp, args.bootstrap_n, args.seed)
-    descriptive_citation_metrics(src, args.bootstrap_n, args.seed)
-    d, ini, fin, llm, adopt, qA, qB = rair_rsr_overall(resp, args.bootstrap_n,
-                                                       args.reliance_seed)
-    inter_rater_agreement(resp, src)
+    safe(skipped, "change rates", descriptive_change_rates, resp, bn, seed)
+    safe(skipped, "citation metrics", descriptive_citation_metrics, src, bn, seed)
+    rel = safe(skipped, "RAIR / RSR", rair_rsr_overall, resp, bn, rseed)
+    if rel is not None:
+        safe(skipped, "ranking-arm MRR / RAIR_RR / RSR_RR", rair_rsr_rr,
+             rel[0], bn, rseed)
+    safe(skipped, "inter-rater agreement", inter_rater_agreement, resp, src)
 
     # Secondary hypotheses
-    hypothesis_a(resp)
-    hypothesis_b(resp)
-    hypothesis_c(resp)
+    safe(skipped, "hypothesis A", hypothesis_a, resp)
+    safe(skipped, "hypothesis B", hypothesis_b, resp)
+    safe(skipped, "hypothesis C", hypothesis_c, resp)
 
     # Exploratory
-    rair_rsr_by_citation_support(d, ini, fin, llm, adopt, qA, qB,
-                                 args.bootstrap_n, args.reliance_seed)
-    mean_k = llm_judge_validation(src, args.llm_judge_csv)
-    agentic_vs_simple_rag(src, args.alt_responses_csv, args.alt_source_ratings_csv,
-                          mean_k, args.bootstrap_n, args.seed)
+    if rel is not None:
+        safe(skipped, "RAIR / RSR by citation support",
+             rair_rsr_by_citation_support, *rel, bn, rseed)
+    else:
+        skipped.append("RAIR / RSR by citation support (needs RAIR / RSR)")
+    # The judge / comparison CSVs belong to one study and use unprefixed ids,
+    # so they are not applied to pooled runs.
+    judge, alt_r, alt_s = ((None, None, None) if pooled else
+                           (args.llm_judge_csv, args.alt_responses_csv,
+                            args.alt_source_ratings_csv))
+    mean_k = safe(skipped, "LLM-judge validation", llm_judge_validation,
+                  src, judge)
+    safe(skipped, "agentic vs simple RAG", agentic_vs_simple_rag,
+         src, alt_r, alt_s, mean_k, bn, seed)
+    return skipped
+
+
+def main():
+    args = parse_args()
+    runs = resolve_inputs(args)
+
+    summary = []
+    for label, parts in runs:
+        summary.append((label, run_one(label, parts, args)))
+        print()
 
     print(f"\n{SEP}")
     print("  Analysis complete.")
+    for label, skipped in summary:
+        if skipped:
+            print(f"  {label}: {len(skipped)} step(s) skipped -> {'; '.join(skipped)}")
+        else:
+            print(f"  {label}: all steps ran")
     print(SEP)
 
 

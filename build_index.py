@@ -192,30 +192,39 @@ def load_books_documents(data_dir: Path) -> List[Document]:
 def load_ophthalmology_book_documents(data_dir: Path) -> List[Document]:
     """
     Load .md files from {data_dir}/OphthalmologyBooks.
-    Path pattern: OphthalmologyBooks/{book_title}/vlm/<file>.md
+    Path pattern: OphthalmologyBooks/{book_title}/.../vlm/<file>.md
     Kept separate from books/ so an ophthalmology-only index doesn't require
     building (or re-embedding) the dermatology textbook collection.
-    Metadata attached: source, book_title, file_path.
+
+    Same variable-depth path handling as load_urology_book_documents: Khurana
+    was converted as {title}/vlm/<file>.md, but MinerU run as `-o {title}` from
+    inside the books directory (Kanski, 2026-10-10) gives
+    {title}/{title}/vlm/<file>.md, which an exact-depth match would skip.
+
+    Metadata attached: source, document_title, book_title, file_path.
+    document_title duplicates book_title for the same reason as in
+    load_urology_book_documents.
     """
     docs: List[Document] = []
     root = data_dir / "OphthalmologyBooks"
 
     for md_file in sorted(root.rglob("*.md")):
         parts = md_file.relative_to(root).parts
-        # Expect exactly: (book_title, "vlm", filename)
-        if len(parts) != 3 or parts[1] != "vlm":
+        # Expect: (book_title, ..., "vlm", filename)
+        if len(parts) < 3 or parts[-2] != "vlm":
             continue
 
         book_title = parts[0]
         docs.append(Document(
             text=md_file.read_text(encoding="utf-8", errors="replace"),
             metadata={
-                "source":     "ophthalmology_book",
-                "book_title": book_title,
-                "file_path":  str(md_file),
+                "source":         "ophthalmology_book",
+                "document_title": book_title,
+                "book_title":     book_title,
+                "file_path":      str(md_file),
             },
-            excluded_embed_metadata_keys=["file_path"],
-            excluded_llm_metadata_keys=["file_path"],
+            excluded_embed_metadata_keys=["file_path", "book_title"],
+            excluded_llm_metadata_keys=["file_path", "book_title"],
         ))
 
     print(f"Ophthalmology books: {len(docs)} documents loaded")

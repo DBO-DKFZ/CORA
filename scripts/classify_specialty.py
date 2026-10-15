@@ -35,7 +35,7 @@ from pathlib import Path
 import tqdm
 from openai import OpenAI
 
-DERMA = os.path.expanduser("~/data/derma")
+DATA = os.path.expanduser("~/data")
 
 SYSTEM_TEMPLATE = """You are provided questions by the user. Your task is it, to classify whether a medical question is from the field
 of {specialty}. You respond with the following response format without
@@ -123,7 +123,7 @@ def process_one(qid, question_text, answer_text, client, model, specialty, verbo
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--specialty", required=True, help='e.g. "Urology", "Gastroenterology", "Ophthalmology"')
-    p.add_argument("--input", default=f"{DERMA}/medqa_full.json")
+    p.add_argument("--input", default=f"{DATA}/shared/medqa_full.json")
     p.add_argument("--output", default=None, help="Defaults to <derma>/medqa_<specialty_lower>.json")
     p.add_argument("--labels", default=None, help="JSONL checkpoint file, defaults next to --output")
     p.add_argument("--model", default="bartowski/Meta-Llama-4")
@@ -139,8 +139,10 @@ def main():
     args = p.parse_args()
 
     specialty_slug = args.specialty.strip().lower().replace(" ", "_")
-    output_path = Path(args.output or f"{DERMA}/medqa_{specialty_slug}.json")
-    labels_path = Path(args.labels or f"{DERMA}/medqa_{specialty_slug}.labels.jsonl")
+    output_path = Path(args.output or f"{DATA}/{specialty_slug}/medqa_{specialty_slug}.json")
+    labels_path = Path(args.labels or f"{DATA}/{specialty_slug}/medqa_{specialty_slug}.labels.jsonl")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    labels_path.parent.mkdir(parents=True, exist_ok=True)
 
     questions = load_questions(args.input)
     if args.medmcqa_subject:

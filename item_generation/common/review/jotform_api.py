@@ -20,9 +20,11 @@ once by hand in a template form, and that form is cloned.
 
 import os
 import time
+from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
+from pypdf import PdfReader
 
 load_dotenv()
 
@@ -172,6 +174,34 @@ def hidden_field(name: str) -> dict:
 
 def free_text(html: str) -> dict:
     return {"type": "control_text", "text": html}
+
+
+# Height the browser's PDF viewer adds on top of the page itself: Chrome's toolbar
+# is 56px plus a few px of page shadow; Firefox's is smaller and leaves ~50px of
+# grey. Erring tall keeps the last line visible, as scrollbar=0 hides the scrollbar.
+PDF_VIEWER_CHROME_PX = 80
+
+
+def pdf_iframe(src_url: str, pdf_path: Path | None = None) -> str:
+    """Embed a source PDF. A single-page PDF gets a box that ends where its page
+    does, but never taller than the fixed box (80vh, at least 500px) that every
+    PDF used to get; a longer page scrolls inside it as before. Anything else (or
+    no local copy) keeps the fixed box."""
+    src = f"{src_url}#navpanes=0&scrollbar=0&view=FitH"
+    fixed = "max(80vh,500px)"
+    if pdf_path is not None and pdf_path.exists():
+        pages = PdfReader(pdf_path).pages
+        if len(pages) == 1:
+            box = pages[0].cropbox   # what the viewer shows; the renderer crops an A4 mediabox
+            ratio = 100 * float(box.height) / float(box.width)
+            # cqw = 1% of the wrapper's width. A browser without container units
+            # drops the second height and keeps the fixed one.
+            return (f'<div style="container-type:inline-size;width:100%;">'
+                    f'<iframe src="{src}" style="width:100%;height:{fixed};'
+                    f'height:min(calc({ratio:.3f}cqw + {PDF_VIEWER_CHROME_PX}px),{fixed});'
+                    f'border:none;display:block;"></iframe></div>')
+    return (f'<iframe src="{src}" style="width:100%;height:80vh;min-height:500px;'
+            f'border:none;display:block;"></iframe>')
 
 
 def radio_question(label: str, options: dict[str, str], required: bool = True) -> dict:

@@ -16,6 +16,7 @@ Fixes vs previous version:
 
 import argparse
 import difflib
+import html
 import json
 import os
 import re
@@ -53,6 +54,7 @@ def load_config(path: str) -> dict:
 HIGHLIGHT_SYSTEM_PROMPT_INCLUDE = """You are a medical text analyst assisting with a clinical evidence grounding study.
 
 You receive a clinical question, ONE answer option under consideration, and a numbered source text where each sentence or discrete item is labelled [1], [2], [3], etc.
+A table row is one item, its cells separated by " | "; an unnumbered "Table header:" line gives the table's column names and is context only.
 
 Your task: identify ALL numbered units that help evaluate whether this answer option is correct or incorrect — regardless of which way they point.
 
@@ -68,6 +70,7 @@ No other text, no explanations.
 HIGHLIGHT_SYSTEM_PROMPT_EXCLUDE = """You are a medical text analyst assisting with a clinical evidence grounding study.
 
 You receive a clinical question, all answer options, and a numbered source text where each sentence or discrete item is labelled [1], [2], [3], etc.
+A table row is one item, its cells separated by " | "; an unnumbered "Table header:" line gives the table's column names and is context only.
 
 Your task: identify numbered units to EXCLUDE — units that are CLEARLY IRRELEVANT to the question stem and answer options.
 
@@ -120,13 +123,51 @@ def highlight_keyword(cleaned_text: str, question: str, answer_options: dict[str
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _split_into_units(text: str) -> list[str]:
-    """Split source text into sentences / discrete items for numbered presentation.
+def _row_display(row: str) -> str:
+    """Plain text of one <tr>: cell texts joined by ' | ', empty cells dropped."""
+    cells = (html.unescape(" ".join(re.sub(r"<[^>]+>", " ", inner).split()))
+             for _, inner, _ in _CELL_RE.findall(row))
+    return " | ".join(c for c in cells if c)
 
-    Figure lines and HTML table lines are left out: under the "exclude" strategy
-    every unit the LLM doesn't reject gets highlighted, which would paint whole
-    images and tables, and the sentence split below cuts table HTML at any ". "
-    inside a cell, so a mark could land between <td> tags and break the table.
+
+def _listing(text: str) -> list[tuple[str | None, str]]:
+    """(unit, shown) pairs in document order: what the LLM sees, and what gets marked.
+
+    Prose is split into sentences / list items (unit == shown). Each table row is
+    one unit: the raw <tr>…</tr> is the unit (inject_marks shades it whole, so a
+    mark never lands between tags) and the LLM is shown its cell text. A table's
+    first row is its header, shown as an unnumbered context line (unit None).
+    """
+    out: list[tuple[str | None, str]] = []
+    pos = 0
+    for m in _TABLE_RE.finditer(text):
+        out += [(u, u) for u in _prose_units(text[pos:m.start()])]
+        rows = _ROW_RE.findall(m.group(0))
+        for i, row in enumerate(rows):
+            shown = _row_display(row)
+            if not shown:
+                continue
+            if i == 0 and len(rows) > 1:
+                out.append((None, f"Table header: {shown}"))
+            else:
+                out.append((row, shown))
+        pos = m.end()
+    out += [(u, u) for u in _prose_units(text[pos:])]
+    return out
+
+
+def _split_into_units(text: str) -> list[str]:
+    """The highlightable units of a source text (prose sentences and table rows)."""
+    return [u for u, _ in _listing(text) if u is not None]
+
+
+def _prose_units(text: str) -> list[str]:
+    """Split prose into sentences / discrete items for numbered presentation.
+
+    Figure lines and any stray table lines are left out: under the "exclude"
+    strategy every unit the LLM doesn't reject gets highlighted, which would
+    paint whole images, and the sentence split below cuts table HTML at any
+    ". " inside a cell. Whole tables are split into rows by _listing instead.
     """
     units: list[str] = []
     for line in text.splitlines():
@@ -172,11 +213,18 @@ def highlight_one(
     strategy: str = LLM_STRATEGY,
     max_tokens: int | None = None,
 ) -> tuple[str, list[str] | None]:
-    units = _split_into_units(cleaned_text)
+    units: list[str] = []
+    lines: list[str] = []
+    for unit, shown in _listing(cleaned_text):
+        if unit is None:
+            lines.append(shown)
+        else:
+            units.append(unit)
+            lines.append(f"[{len(units)}] {shown}")
     if not units:
         return cache_key, []
 
-    numbered_text = "\n".join(f"[{i + 1}] {u}" for i, u in enumerate(units))
+    numbered_text = "\n".join(lines)
     extra = (
         {"reasoning_effort": "low"}
         if (provider == "openai" and model in ("gpt-5", "gpt-5-mini"))
@@ -285,6 +333,21 @@ _BLOCK_MARKER_RE = re.compile(r'^(\s*(?:-|\*|\d+\.)\s+|#+\s+)')
 # table on one line; the row/cell tags cover any that wrap).
 _NON_TEXT_LINE_RE = re.compile(r'^(?:!\[[^\]]*\]\([^)]*\)|</?(?:table|thead|tbody|tr|td|th)\b)', re.I)
 
+_TABLE_RE = re.compile(r'<table\b.*?</table>', re.S | re.I)
+_ROW_RE   = re.compile(r'<tr\b.*?</tr>', re.S | re.I)
+_CELL_RE  = re.compile(r'(<t[dh]\b[^>]*>)(.*?)(</t[dh]>)', re.S | re.I)
+
+
+def _mark_row(text: str, row: str) -> str:
+    """Highlight one table row: the configured tags go inside each non-empty
+    cell, never across cell boundaries, so the table stays intact."""
+    idx = text.find(row)
+    if idx < 0:
+        return text
+    open_tag, close_tag = _ANNOTATION_TAGS[ANNOTATION_STYLE]
+    marked = _CELL_RE.sub(lambda m: f"{m[1]}{open_tag}{m[2]}{close_tag}{m[3]}" if m[2].strip() else m[0], row)
+    return text[:idx] + marked + text[idx + len(row):]
+
 
 def _wrap(text: str, start: int, end: int) -> str:
     """Insert annotation tags around text[start:end], respecting block markers and trailing newlines."""
@@ -351,10 +414,15 @@ def inject_marks(text: str, quotes: list[str]) -> str:
     subsequent offset by the length of the inserted tags, causing the
     cascading misalignment seen in the previous version.
     """
+    # Table rows are units in their own right: mark them by position, not by quote
+    rows = {q for q in quotes if _ROW_RE.fullmatch(q)}
+    for row in rows:
+        text = _mark_row(text, row)
+
     spans: list[tuple[int, int]] = []
 
     for quote in quotes:
-        if len(quote) < 10:
+        if quote in rows or len(quote) < 10:
             continue
 
         # 1. Exact match
@@ -461,7 +529,10 @@ def main() -> None:
     # Load all cases; skip groups whose output file already exists
     all_groups: list[tuple[Path, list[dict]]] = []
     highlight_tasks: dict[str, tuple[str, dict, str]] = {}   # key → (question, answer_options, source_text)
-    key_to_group: dict[str, Path] = {}
+    # A case repeated in several groups (reuse_incorrect_if_short, manual swaps) gives the
+    # same key in each, so a key maps to every group that needs it -- with one group per
+    # key, the earlier groups never emptied their pending set and were silently not written.
+    key_to_groups: dict[str, list[Path]] = {}
     group_pending: dict[Path, set[str]] = {}   # path → keys not yet highlighted
 
     for path in group_files:
@@ -479,7 +550,7 @@ def main() -> None:
             for source in case["used_sources"]:
                 key = f"{case['question_id']}:{source['document_id']}"
                 highlight_tasks[key] = (case["question"], case["answer_options"], source["text"])
-                key_to_group[key] = path
+                key_to_groups.setdefault(key, []).append(path)
                 pending.add(key)
         group_pending[path] = pending
 
@@ -505,21 +576,21 @@ def main() -> None:
         }
         for future in tqdm(as_completed(futures), total=len(futures), desc="Highlighting spans"):
             key, quotes = future.result()
-            group_path  = key_to_group[key]
 
-            if quotes is None:
-                group_failed[group_path] = group_failed.get(group_path, 0) + 1
-            else:
+            if quotes is not None:
                 highlight_cache[key] = inject_marks(highlight_tasks[key][2], quotes)
 
-            group_pending[group_path].discard(key)
-            if not group_pending[group_path]:
-                if group_path in group_failed:
-                    print(f"\n  Skipping {group_path.name} — {group_failed[group_path]} failed call(s), will retry on next run")
-                else:
-                    marks = _write_group(group_path, path_to_cases[group_path], highlight_cache, output_dir, open_tag)
-                    total_marks += marks
-                    written += 1
+            for group_path in dict.fromkeys(key_to_groups[key]):
+                if quotes is None:
+                    group_failed[group_path] = group_failed.get(group_path, 0) + 1
+                group_pending[group_path].discard(key)
+                if not group_pending[group_path]:
+                    if group_path in group_failed:
+                        print(f"\n  Skipping {group_path.name} — {group_failed[group_path]} failed call(s), will retry on next run")
+                    else:
+                        marks = _write_group(group_path, path_to_cases[group_path], highlight_cache, output_dir, open_tag)
+                        total_marks += marks
+                        written += 1
 
     skipped = len(group_failed)
     print(f"\nWrote {written} annotated file(s) → {output_dir}/  [style={ANNOTATION_STYLE}]")

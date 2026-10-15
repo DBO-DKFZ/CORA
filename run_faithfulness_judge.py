@@ -30,6 +30,7 @@ import argparse
 import yaml
 import pandas as pd
 import tqdm
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from openai import OpenAI
 from together import Together
 from dotenv import load_dotenv
@@ -175,6 +176,7 @@ def main():
                         help="Dir of per-question JSONs or a CSV with final_sufficient column")
     parser.add_argument("--domain",          help="Clinical domain named in the judge system prompt")
     parser.add_argument("--verbose",         action="store_true", default=None)
+    parser.add_argument("--max_workers",     type=int, help="Parallel judge calls (default 1)")
     args = parser.parse_args()
 
     cfg: dict = {}
@@ -196,6 +198,7 @@ def main():
     only_sufficient   = bool(resolve("only_sufficient", False))
     sufficient_source = resolve("sufficient_source")
     verbose           = bool(resolve("verbose", False))
+    max_workers       = int(resolve("max_workers", 1))
     domain            = resolve("domain", "dermatology")
     system_prompt     = SYSTEM_PROMPT_TMPL.replace("{{DOMAIN}}", domain)
 
@@ -263,9 +266,7 @@ def main():
         print(f"OUTPUT:   {output_csv}")
         print(f"{'='*60}\n")
 
-    new_rows: list[dict] = []
-
-    for _, row in tqdm.tqdm(todo.iterrows(), total=len(todo), desc="Judging faithfulness"):
+    def judge_one(row: pd.Series) -> dict | None:
         qid = row["question_id"]
 
         # Resolve cited docs from the retrieved_documents column
@@ -284,7 +285,7 @@ def main():
             cited_docs = cited_docs[:top_k_docs]
 
         if not cited_docs:
-            continue
+            return None
 
         prompt = build_prompt(row, cited_docs)
 
@@ -292,11 +293,11 @@ def main():
             raw = call_llm(client, model, provider, prompt, system_prompt)
         except Exception as e:
             print(f"\n  [ERROR] [{qid}] LLM call failed: {e}")
-            continue
+            return None
 
         doc_ratings, faithfulness, faithfulness_explanation = parse_response(raw)
 
-        new_rows.append({
+        out = {
             "question_id":              qid,
             "question":                 row.get("question", ""),
             "llm_response":             row.get("llm_response", ""),
@@ -308,7 +309,7 @@ def main():
             "faithfulness":             faithfulness,
             "faithfulness_explanation": faithfulness_explanation,
             "raw_response":             raw,
-        })
+        }
 
         if verbose:
             precision = (
@@ -321,10 +322,20 @@ def main():
                 f"faithful={faithfulness:10s} | citation_precision={precision:.2f} "
                 f"({len(cited_docs)} cited docs)"
             )
+        return out
 
-        if len(new_rows) % 20 == 0:
-            save_checkpoint(output_csv, existing, new_rows)
-            print(f"  [checkpoint] {len(existing) + len(new_rows)} rows saved")
+    new_rows: list[dict] = []
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [pool.submit(judge_one, row) for _, row in todo.iterrows()]
+        for fut in tqdm.tqdm(as_completed(futures), total=len(futures), desc="Judging faithfulness"):
+            out = fut.result()
+            if out is None:
+                continue
+            new_rows.append(out)
+            if len(new_rows) % 20 == 0:
+                save_checkpoint(output_csv, existing, new_rows)
+                print(f"  [checkpoint] {len(existing) + len(new_rows)} rows saved")
 
     save_checkpoint(output_csv, existing, new_rows)
 
