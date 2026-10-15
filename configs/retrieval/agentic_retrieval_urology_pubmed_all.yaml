@@ -1,0 +1,40 @@
+# ALL THREE collections (case reports + guidelines + textbook) for the urology
+# PubMed paired-item pool (diagnosis-only export). Same settings as
+# agentic_retrieval_gastro_pubmed_all.yaml.
+#
+#   python run_agentic_retrieval_pubmed.py \
+#       --config configs/retrieval/agentic_retrieval_urology_pubmed_all.yaml
+#
+# urology_case_reports must be built first (ingest_case_reports.py from
+# Data/pubmed_cases/urology/raw/case_reports_2004_2024.jsonl, excluding the item
+# source PMCIDs).
+
+input_json: "/home/t252a/data/urology/medqa_urology_pubmed_ranked_choice.json"
+output_dir: "results/urology/retrieved_docs_pubmed_all/"
+verbose: true
+
+chroma_path: "chromadbs/urology"
+case_reports_collection_name: "urology_case_reports"
+guidelines_collection_name: "urology_guidelines"
+books_collection_name: "urology_book"
+
+embed_model: "Snowflake/snowflake-arctic-embed-l-v2.0"
+topk: 10
+
+agent_model: "accounts/fireworks/models/minimax-m3"
+provider: "fireworks"  # together | openai | fireworks | local
+local_base_url: "http://localhost:8000/v1"
+max_iterations: 3
+enable_query_decomposition: true
+enable_self_critique: true
+confidence_threshold: 0.5
+
+# Set to true to re-run questions that had JSON parse failures in a previous run
+rerun_fallbacks: true
+
+# Kept identical to the gastro arm.
+critique_strategy: "top_n"
+critique_max_docs: 5
+critique_max_chars: 12000
+critique_per_doc_max_chars: 4000
+output_critique_docs_only: true

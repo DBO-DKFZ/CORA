@@ -1,0 +1,56 @@
+# Ophthalmology ranking arm: physicians rank the diagnosis options before and
+# after seeing the AI, then answer a Q2 next-investigation question (no AI
+# answer for Q2). Cases are pipeline-built MedQA items plus PubMed case reports.
+#
+# Run with scripts/reader_study/00_pipeline.py:
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/ophthalmology_ranking.yaml status
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/ophthalmology_ranking.yaml next          # repeat until done
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/ophthalmology_ranking.yaml redo <step>   # redo a step
+
+arm: ranking
+specialty: ophthalmology
+workdir: reader_studies/ophthalmology/ranking
+
+# Step 01: the hand-picked groups (MedQA-derived cases and PubMed case reports),
+# read from the picks file named in this sample config.
+sample:
+  config: configs/reader_study/ophthalmology_ranking_sample_questions.yaml
+
+# No `pubmed:` block: the groups are hand-picked (fixed_groups in the sample config),
+# PubMed case reports included, so step 01b's random PubMed sampling doesn't run.
+# The PubMed results CSV is set there as pubmed_input_csv.
+
+# Q2 investigation questions (step 01c), joined from the paired-items files.
+investigation:
+  medqa_paired: Data/medqa/ophthalmology/generated/paired_items_full.jsonl
+  pubmed_paired: Data/pubmed_cases/ophthalmology/generated/paired_items.jsonl
+
+# Same highlighting setup as the MCQ arm -- see the reasoning in gastroenterology_mcq.yaml.
+highlight:
+  provider: fireworks
+  model: "accounts/fireworks/models/minimax-m3"
+  max_workers: 6
+  max_tokens: 8000
+  highlight_mode: llm
+  llm_strategy: exclude
+
+# Fallback for sources step 03 leaves with no highlights (03b, run right after 03
+# inside the highlight step). Needs the local llama4 server running.
+rehighlight:
+  provider: local
+  model: llama4
+  local_base_url: http://localhost:9500/v1
+
+# Show which document each cited source comes from (step 06b): guideline title,
+# book + chapter, or case report title/journal/year. Display names for guidelines
+# and books are in names_file.
+source_names:
+  chroma_path: chromadbs/ophthalmology
+  names_file: configs/reader_study/source_names_ophthalmology.yaml
+
+upload:
+  remote_prefix: ophthalmology_ranking
+
+form:
+  type: ranking                           # 07_create_jotform_survey_ranking.py
+  template_form: "262602567758063"        # gastro's hand-built ranking template; checked 2026-10-08: 25 Top Choice Ranking widgets (10 cases need 20), and 07 strips everything else from the clone, so no gastro text carries over

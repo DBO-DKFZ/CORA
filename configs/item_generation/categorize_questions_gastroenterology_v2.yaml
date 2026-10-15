@@ -11,7 +11,7 @@
 # categorize_questions.py is append-only and resumable: pointed at the original
 # file it would treat all 18781 rows as done and classify nothing. Keeping them
 # separate also avoids leaving one file half on each taxonomy.
-input_json: "/home/t252a/data/derma/medqa_gastroenterology_reader_study_pool.json"
+input_json: "/home/t252a/data/gastroenterology/medqa_gastroenterology_reader_study_pool.json"
 output_csv: "results/gastroenterology/question_categories_v2.csv"
 domain_config: "configs/domains/gastroenterology.yaml"
 

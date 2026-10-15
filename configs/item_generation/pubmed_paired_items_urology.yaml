@@ -1,0 +1,48 @@
+# Full-corpus run of the PubMed case-report paired-items pipeline for urology.
+# Same prompt (length-tell fix), model and settings as the gastro production run
+# (configs/item_generation/pubmed_paired_items_gastroenterology.yaml).
+#
+#   item_generation/pubmed_cases/run_pipeline.sh --config configs/item_generation/pubmed_paired_items_urology.yaml
+#
+# Resumable: safe to just rerun the same command after a crash. Rows already
+# written (except DEGENERATE ones) are skipped, not reprocessed.
+#
+# Fetch (2026-10-05): 873 open-access case reports, 2025 onward, with
+# ("Urologic Diseases"[majr] OR "Genital Diseases, Male"[majr]) and the main
+# nephrology majr topics excluded up front, so we don't pay to generate items that
+# OUT_OF_SCOPE would drop anyway. Exact query in Data/pubmed_cases/urology/raw/FETCH_COMMANDS.md.
+
+# --- I/O ---
+raw_jsonl: Data/pubmed_cases/urology/raw/case_reports_2025_2026.jsonl
+dateaudit_jsonl: Data/pubmed_cases/urology/raw/dateaudit_2025_2026.jsonl
+input_jsonl: Data/pubmed_cases/urology/intermediate/adult_singlecase_2025_2026.jsonl
+output_jsonl: Data/pubmed_cases/urology/generated/paired_items_full.jsonl
+
+# --- Domain ---
+specialty: urology
+# Urology only -- the panel is urologists and nephrology is out of scope (same as
+# the MedQA urology config since 2026-10-05).
+in_scope_disciplines:
+  - urology
+
+# No sample_size: process the full prescreened corpus.
+
+# Same limit as gastro (its default of 14000 dropped ~50% of cases before any call).
+body_char_limit: 30000
+
+# --- Models ---
+# verifier_* default to model/provider when omitted.
+model: zai-org/GLM-5.3
+provider: together
+
+# Greedy decoding (temp 0) produces the DEGENERATE failure mode (see
+# postprocess.py's is_degenerate docstring); 0.4 measurably reduced it.
+generation_temperature: 0.4
+
+# The default budget (6000) ran out during reasoning on 141 of 570 cases in the
+# 2026-10-05 run: GLM-5.3 returned no content (finish_reason=length), so those
+# cases got no row. Raised for the resume that retries them.
+generation_max_tokens: 16000
+
+max_workers: 8
+verbose: true

@@ -1,0 +1,15 @@
+# Base (no-retrieval) arm for the urology PubMed case-report pool (ranking arm).
+# Pair of answerer_llama4_urology_pubmed_rag.yaml: same questions, same
+# model, but the model sees only the vignette and options. Baseline mode ignores
+# retrieved content and only reads this directory for its question list, so all
+# 151 items are answered (not just the 100 whose retrieval was judged sufficient).
+rag_mode: false
+retrieved_docs_dir: results/urology/retrieved_docs_pubmed_all/
+
+model: "bartowski/Meta-Llama-4"
+provider: "local"
+local_base_url: "http://localhost:9500/v1"
+
+output_file: "results/urology/results_llama4_urology_pubmed_base.csv"
+verbose: true
+sufficient_only: false

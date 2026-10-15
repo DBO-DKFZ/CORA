@@ -1,0 +1,52 @@
+# Urology MCQ arm: unmodified MedQA items (original options, one answer
+# before and one after seeing the AI), replicating the earlier published result.
+#
+# Run with scripts/reader_study/00_pipeline.py:
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/urology_mcq.yaml status
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/urology_mcq.yaml next          # repeat until done
+#   python scripts/reader_study/00_pipeline.py configs/reader_study/arms/urology_mcq.yaml redo <step>   # redo a step
+#
+# Everything the steps need lives here or in the sample config below; the
+# runner passes each step its input and output folder under `workdir`.
+
+arm: mcq
+specialty: urology
+workdir: reader_studies/urology/mcq
+
+# Sampling (step 01). n_groups, cases per group, filters and the source-cleaning
+# model are all in this file; the runner reads n_groups from it too.
+sample:
+  config: configs/reader_study/urology_mcq_sample_questions.yaml
+
+investigation: false        # no Q2 in this arm
+
+# Source highlighting (step 03): same setup as gastro -- see the reasoning in
+# arms/gastroenterology_mcq.yaml.
+highlight:
+  provider: fireworks
+  model: "accounts/fireworks/models/minimax-m3"
+  max_workers: 6
+  max_tokens: 8000
+  highlight_mode: llm
+  llm_strategy: exclude
+
+# Fallback for sources step 03 leaves with no highlights (03b, run right after 03
+# inside the highlight step). Needs the local llama4 server running.
+rehighlight:
+  provider: local
+  model: llama4
+  local_base_url: http://localhost:9500/v1
+
+# Show which document each cited source comes from (step 06b): guideline title,
+# book + chapter, or case report title/journal/year. Display names for guidelines
+# and books are in names_file.
+source_names:
+  chroma_path: chromadbs/urology
+  names_file: configs/reader_study/source_names_urology.yaml
+
+upload:
+  remote_prefix: urology_mcq     # R2 key namespace; keeps other studies' live PDFs safe
+
+form:
+  type: mcq                               # 07_create_jotform_survey.py
+  theme_form: "262602567758063"           # copy the ranking template's theme, so both arms' forms match

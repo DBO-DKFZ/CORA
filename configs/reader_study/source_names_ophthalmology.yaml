@@ -1,0 +1,40 @@
+# Display names for cited sources in the ophthalmology reader-study forms, keyed by
+# the vector store's document_title (guidelines) or book_title (books).
+# 06b_source_names.py looks each cited source up here; case reports need no entry
+# (their title, journal and year come from the vector store).
+#
+# Names are the documents' own titles from their first page (2026-10-11), with the
+# society added where the title leaves it out. Years: AAO PPPs from their ©
+# line, the rest from the title page.
+#
+# Books: Kanski's file has no "# CHAPTER N" headings, so chapter lookup can't
+# work -- chapters: false.
+
+books:
+  Kanskis_Clinical_Ophthalmology:
+    name: "Kanski's Clinical Ophthalmology: A Systematic Approach, 8th edition"
+    chapters: false
+
+guidelines:
+  AAO_Adult_Strabismus_PPP_2023: "American Academy of Ophthalmology: Adult Strabismus Preferred Practice Pattern (2023)"
+  AAO_Amblyopia_PPP: "American Academy of Ophthalmology: Amblyopia Preferred Practice Pattern (2022)"
+  AAO_Bacterial_Keratitis_PPP_2023: "American Academy of Ophthalmology: Bacterial Keratitis Preferred Practice Pattern (2023)"
+  AAO_Blepharitis_PPP_2024: "American Academy of Ophthalmology: Blepharitis Preferred Practice Pattern (2024)"
+  AAO_Conjunctivitis_PPP: "American Academy of Ophthalmology: Conjunctivitis Preferred Practice Pattern (2023)"
+  AAO_Corneal_Ectasia_PPP_2024: "American Academy of Ophthalmology: Corneal Ectasia Preferred Practice Pattern (2024)"
+  AAO_Corneal_Edema_and_Opacification_PPP_2023: "American Academy of Ophthalmology: Corneal Edema and Opacification Preferred Practice Pattern (2023)"
+  AAO_Dry_Eye_Syndrome_PPP_2023: "American Academy of Ophthalmology: Dry Eye Syndrome Preferred Practice Pattern (2023)"
+  AAO_Pediatric_Eye_Evaluations_PPP: "American Academy of Ophthalmology: Pediatric Eye Evaluations Preferred Practice Pattern (2022)"
+  EGS_Terminology_and_Guidelines_for_Glaucoma_6th_edition: "European Glaucoma Society: Terminology and Guidelines for Glaucoma, 6th edition (2025)"
+  ESCRS_Recommendations_for_Cataract_Surgery_2024_Executive_Summary: "European Society of Cataract and Refractive Surgeons (ESCRS) Recommendations for Cataract Surgery: Executive Summary (2024)"
+  ESCRS_Recommendations_for_Refractive_Surgery_draft_full: "European Society of Cataract and Refractive Surgeons (ESCRS) Recommendations for Refractive Surgery (updated draft, 2026)"
+  EUGOGO_Graves_Orbitopathy_2021: "The 2021 European Group on Graves' Orbitopathy (EUGOGO) clinical practice guidelines for the medical management of Graves' orbitopathy (2021)"
+  EURETINA_Diabetic_Macular_Edema_2017: "Guidelines for the Management of Diabetic Macular Edema by the European Society of Retina Specialists (EURETINA) (2017)"
+  EURETINA_Neovascular_AMD_2014: "Guidelines for the management of neovascular age-related macular degeneration by the European Society of Retina Specialists (EURETINA) (2014)"
+  RCOphth_Cataract_Surgery_Dementia_CPP: "Royal College of Ophthalmologists: Cataract surgery in patients living with dementia (2023)"
+  RCOphth_Day1_Postoperative_Review_Vitrectomy: "Royal College of Ophthalmologists: The role of day one post-operative review in modern vitrectomy surgery (2026)"
+  RCOphth_Idiopathic_Full_Thickness_Macular_Holes: "Royal College of Ophthalmologists Clinical Guideline: Idiopathic Full Thickness Macular Holes (2024)"
+  RCOphth_Ocular_Tumours_Referral_Pathways: "Royal College of Ophthalmologists Ophthalmic Services Guidance: Referral pathways for ocular tumours (2025)"
+  RCOphth_Ophthalmic_Pathology: "Royal College of Ophthalmologists Ophthalmic Services Guidance: Ophthalmic Pathology (2024)"
+  RCOphth_Post-operative_Macular_Oedema: "Royal College of Ophthalmologists: Post-operative Macular Oedema (2026)"
+  RCPCH-RCOphth_ROP_Screening_Guideline_2022_updated2024: "RCPCH/RCOphth: UK screening of retinopathy of prematurity guideline (2022, revised 2024)"

@@ -14,7 +14,7 @@
 # item_generation/pubmed_cases/exports/export_medqa_schema.py --method
 # diagnosis_only). No investigation questions -- the export never emits them
 # in this mode, so there is nothing for keep_question_types to filter.
-input_json: "/home/t252a/data/derma/medqa_gastroenterology_pubmed_ranked_choice.json"
+input_json: "/home/t252a/data/gastroenterology/medqa_gastroenterology_pubmed_ranked_choice.json"
 output_dir: "results/gastroenterology/retrieved_docs_pubmed_all/"
 verbose: true
 

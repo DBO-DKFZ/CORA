@@ -1,0 +1,98 @@
+# Hand-picked ophthalmology reader-study groups (draft 2026-10-12, for review).
+# Replaces random sampling: at most 3 groups per arm so every case can be checked by
+# hand (user decision). Picked only from the usable pools left after the exclusion
+# lists (neuro, duplicates, scope, picture-in-words, item quality) and the sampler's
+# own filters (citations resolve, <=6 sources, <=9 figures per source).
+# Read by 01_sample_questions.py via `fixed_groups:` in the two ophthalmology sample
+# configs. Slots: ai_correct / ai_wrong (MedQA ids) and pubmed_ai_correct /
+# pubmed_ai_wrong (PMC ids); 01 stops if a case sits in the wrong slot, is on an
+# exclusion list, or fails a sampling filter.
+#
+# Rules used: 3 AI-wrong per group; no repeated topic or shared answer inside a
+# group; subspecialties spread evenly; MCQ about 10 diagnosis / 6 treatment per
+# group after layout D; PubMed carries the ranking arm. Q1 keys checked against current European /
+# German practice (Q2 is not scored, so Q2 keys were not a reason to drop a case).
+#
+# Clinical review 2026-10-12 swapped out:
+#   MCQ 193481  esotropia: cyclopentolate is not a penalisation drug (atropine is),
+#               and "20/20" in a 6-month-old is impossible
+#   MCQ 203903  Crohn uveitis keyed "raise oral prednisone"; anterior uveitis is
+#               treated topically, so "no change" is defensible
+#   MCQ 19432   ROP screening keyed 4 weeks; the German guideline says week 6
+#   MCQ 153333  moved out only to avoid 3 angle-closure/glaucoma items in group 2
+#   MCQ 193570  AI-wrong; persistent chalazion -> incision and curettage (the AI's
+#               answer, with histology) is standard; key "biopsy" is debatable
+#   MCQ 90741   AI-wrong; no bruit, so the fistula isn't established, and CT/CTA
+#               (the AI's answer) is the usual first test today
+#   RK  198844  sympathetic ophthalmia 2 weeks after early enucleation is implausible
+#   RK  PMC11877922  Candida vs Staphylococcus blepharitis not separable (prior MRSA)
+#   RK  PMC12277989  VKH without serous detachments; reads as optic neuritis (neuro)
+#   RK  PMC12547035  moved out only to avoid two endophthalmitis cases in group 3
+#
+# MCQ layout D (user decision 2026-10-12), for the RSR-by-citation-support split:
+# the earlier MCQ picks had only 2 AI-wrong items whose sources don't back the AI
+# (200602, 194257, both weak AI answers) against 4 supported items, 3 of them
+# treatment items each shown to two groups. Layout D shows every AI-wrong item once
+# and adds 4 PubMed AI-wrong diagnosis cases (separate readers from the ranking arm,
+# so sharing cases is fine). Support as I judged it from the cited text:
+#   supported      196934 (mixed), 194308, 202654, PMC13644287
+#   not supported  200602, 194257, PMC13483567, PMC12225101, PMC12798086
+#   dropped        103505 (MedMCQA one-liner with OCR typos)
+# One short AI-correct PubMed case per group, so the long cases aren't always the
+# ones where the AI is wrong; each replaces a MedQA retina diagnosis item:
+#   g1 193848 -> PMC12359946, g2 194646 -> PMC13169987, g3 176255 -> PMC12537753
+
+mcq:
+  # 13 AI-correct + 3 AI-wrong = 16 per group, no item repeated across groups.
+  group_01:
+    ai_wrong: [196934]                   # neonatal chlamydia (supported, mixed)
+    pubmed_ai_wrong: [PMC13483567, PMC12225101]   # lens luxation; Aspergillus endophthalmitis (both not supported)
+    ai_correct: [193658, 193421, 197142, 144230, 5722, 198270, 193483,
+                 193170, 23057, 206006, 199882, 193362]
+    pubmed_ai_correct: [PMC12359946]     # lipid exudation after brachytherapy
+  group_02:
+    ai_wrong: [194308, 200602]           # AACG drop to avoid (supported); CST sequela (not supported)
+    pubmed_ai_wrong: [PMC12798086]       # fungal vs Acanthamoeba keratitis (not supported)
+    ai_correct: [193792, 198759, 194019, 202676, 199426, 193238, 203004, 193675,
+                 48210, 193236, 137386, 65887]
+    pubmed_ai_correct: [PMC13169987]     # choroidal tuberculoma
+  group_03:
+    ai_wrong: [194257, 202654]           # orbital cellulitis IV abx (not supported); open globe (supported)
+    pubmed_ai_wrong: [PMC13644287]       # sterile infiltrate after chemical injury vs Acanthamoeba (supported)
+    ai_correct: [194601, 199418, 195042, 194121, 196078, 197048, 153293, 208570,
+                 193558, 193202, 181052, 12688]
+    pubmed_ai_correct: [PMC12537753]     # aripiprazole-induced myopia
+
+ranking:
+  # 10 per group, 3 AI-wrong each: 3 MedQA AI-correct + 4 PubMed AI-correct + 3
+  # PubMed AI-wrong (group 2: 2 PubMed AI-wrong + the MedQA AI-wrong 196934). Only
+  # 8 PubMed and 2 MedQA AI-wrong cases have sound keys, so the AI-wrong slots stay
+  # PubMed-heavy (uro/gastro: 6 MedQA + 1 PubMed AI-correct, 2 + 1 AI-wrong).
+  #
+  # "Middle option" (user decision 2026-10-12): one PubMed AI-correct case per group
+  # swapped for a MedQA one, to move towards the uro/gastro mix without losing much of
+  # the unaided -> AI-assisted accuracy gain (PubMed cases leave readers more room to
+  # improve). The dropped PubMed cases are ones readers likely get right anyway:
+  #   g1 PMC12483108 (gonococcal neonatal conjunctivitis) -> 199218 (cataract)
+  #   g2 PMC12210784 (epithelial ingrowth after LASIK)    -> 193792 (herpes zoster keratitis)
+  #   g3 PMC12659083 (tamoxifen retinopathy, drug named)   -> 199426 (chalazion)
+  # PMC13162477 and PMC13425857 swapped groups (g2 <-> g3) so each group has an
+  # AI-correct case whose sources only partly or don't back the answer (for RAIR_RR
+  # by support): g1 PMC13166052, g2 PMC12278678 + PMC13591813, g3 PMC13162477.
+  # Unused MedQA candidates read 2026-10-12: angle-closure (153333, 193596, 160034,
+  # 143654) and endophthalmitis (181052) clash with every group's AI-wrong cases;
+  # 46599, 65887, 198844 rejected; 194601 left out (options are causes incl. "Allergens",
+  # 8 of them -- awkward to rank as diagnoses); 176255, 194646, 194104, 193483 good spares.
+  group_01:
+    ai_correct: [193848, 193558, 199218]
+    pubmed_ai_wrong: [PMC13270879, PMC13591806, PMC13644287]
+    pubmed_ai_correct: [PMC13435681, PMC13166052, PMC13124395, PMC12070703]
+  group_02:
+    ai_correct: [193170, 137386, 193792]
+    ai_wrong: [196934]
+    pubmed_ai_wrong: [PMC12225101, PMC13483567]
+    pubmed_ai_correct: [PMC13591813, PMC12278678, PMC13112615, PMC13425857]
+  group_03:
+    ai_correct: [23057, 195042, 199426]
+    pubmed_ai_wrong: [PMC12798086, PMC13453107, PMC11907811]
+    pubmed_ai_correct: [PMC13162477, PMC13453105, PMC13563770, PMC12359946]

@@ -1,0 +1,148 @@
+# --- I/O ---
+# Urology MCQ arm: unmodified MedQA items (original options), same design as
+# gastroenterology_mcq_sample_questions.yaml. Run through 00_pipeline.py with
+# arms/urology_mcq.yaml, which also sets where the sample is written (mcq/1_sampled).
+input_csv: ./results/urology/results_llama4_urology_rag.csv
+categories_csv: ./results/urology/question_categories_cleaned.csv
+
+# --- Sampling ---
+# FIRST DRAFT (2026-10-03) -- group counts to be adjusted. The urology panel is about
+# twice gastro's, so this doubles gastro's 5 groups at the same 13+3 per group.
+# Usable pool after every filter below (incl. the 2026-10-05 nephrology exclusion):
+# 478 rows (410 correct / 68 incorrect), 461 outside the omitted categories. The draw
+# is 130 of 410 correct (32%) and 30 of 68 incorrect (44%) -- a far larger share than
+# gastro's 7%, so the medium-difficulty priority bites less (dry run: 34% medium).
+n_groups: 10      # number of physician groups
+n_correct: 13      # correct LLM answers per group
+n_incorrect: 3     # incorrect LLM answers per group (guaranteed per group)
+random_seed: 42
+max_workers: 8     # parallel LLM calls for source cleaning
+
+# Correct pool: strata key = disease_category x question_type
+correct_strata_dimensions:
+  - question_type
+  - disease_category
+
+# Incorrect pool: strata key = disease_category x question_type
+incorrect_strata_dimensions:
+  - question_type
+  - disease_category
+
+
+# --- Filtering ---
+# gpt-5 difficulty (2026-10-03, results/urology/question_difficulty.csv): 776 easy /
+# 147 medium / 0 hard across the 923-question pool -- the same ~85/15 split as gastro,
+# so the priority pool below is medium-only.
+difficulty_csv: ./results/urology/question_difficulty.csv
+priority_difficulties: [medium, hard]
+guideline_report_csv: null   # no urology equivalent of derma's eadv_guidelines corpus
+
+exclude_visual: true    # true → exclude questions where requires_visual_reasoning is true
+max_used_sources: 6     # null → no limit; set to e.g. 5 to exclude questions with >5 used sources
+
+# Drop paediatric-framed items -- the panel is adult urologists. 186 ids (all in the
+# MCQ arm), from an age scan of the original stem plus a newborn/infant/well-child word
+# scan, hand-checked (5 adult false positives removed). 98 of them were the old
+# pediatric_congenital category, which is why that category is nearly empty now.
+# Drop nephrology too -- the panel is urologists only (user decision, 2026-10-05).
+# 91 ids: every Medical Renal item, plus the medical-kidney diseases that landed in
+# Renal Upper Tract (polycystic kidney disease, papillary necrosis, medullary sponge
+# kidney, renal vein thrombosis, renal infarction, renal artery stenosis), plus any
+# ranking item whose paired-items owning_discipline came back as nephrology.
+exclude_ids_from:
+  - ./results/urology/paediatric_questions.json
+  - ./results/urology/nephrology_questions.json
+
+allowed_question_types:
+  - diagnosis
+  - treatment
+  - prognosis
+  #- mechanism
+  #- epidemiology
+
+allowed_question_structures:
+  - vignette
+
+
+# Study-level type mix -- same ratios as gastro and derma. Usable pool: 345 diagnosis,
+# 175 treatment, 11 prognosis; prognosis is scarce, so surplus redistributes.
+question_type_ratios:
+  diagnosis: 0.75
+  treatment: 0.2
+  prognosis: 0.05
+
+
+# Pool-proportional over the usable items in the included categories (461, after the
+# nephrology exclusion), so these do topic COVERAGE only; difficulty is left to
+# priority_difficulties. Same reasoning as gastro (see gastroenterology_mcq_sample_questions.yaml).
+#
+# OMITTED -> weight 0 -> no cases sampled:
+#   - Other (17 usable): the off-topic bucket (NPH, hernia, gallstones, non-GU tumours).
+#   - Medical Renal: nephrology, and its ids are also in nephrology_questions.json, so it
+#     stays out even if a ratio is added here.
+# Renal Upper Tract is down to 10 usable (UPJ obstruction, retroperitoneal fibrosis,
+# hydronephrosis) now that its medical-kidney diseases are excluded.
+# Sexually Transmitted Infection CAPPED at 5% (2026-10-05, user decision; was 12.6%
+# pool-proportional, ~19 of 160): in Germany STIs are mostly Dermatologie und
+# Venerologie. The ranking arm has the same cap (its scope filter does not drop
+# STI items, despite what this comment used to say). The other categories were scaled up by the same factor to keep
+# the sum at ~1. Congenital Developmental (12 usable) is still worth a second look.
+category_ratios:
+  Urologic Oncology: 0.236
+  Urologic Infection: 0.170
+  Male Reproductive: 0.146
+  Urolithiasis: 0.115
+  Trauma Reconstructive: 0.101
+  Voiding Dysfunction Pelvic Floor: 0.089
+  Sexually Transmitted Infection: 0.05
+  Bph Luts: 0.040
+  Congenital Developmental: 0.028
+  Renal Upper Tract: 0.024
+category_first: false
+
+# Categories come from the reviewed taxonomy (2026-10-03, configs/domains/urology.yaml)
+# and are Title Cased With Spaces after the dedup/subcategory pass, so category_ratios
+# keys must be written that way too.
+category_merge_map: {}
+
+clean_sources: true     # false → skip LLM cleaning and write raw source texts
+
+# --- Figures and tables ---
+# Swap figures/tables for placeholders during cleaning and restore them after, so
+# 05_render_docs.py can embed the real image (resolved by hash under corpus_root).
+# MinerU's <details> transcriptions are dropped when the image resolves; icons
+# under min_figure_px are dropped. The dermatology study ran without this.
+keep_figures: true
+corpus_root: ./Data
+min_figure_px: 100
+# Same cap as gastro (drop sources with more than 9 figures). Not yet checked
+# against the urology sources -- review the rendered PDFs after step 05.
+max_figures_per_source: 9
+
+# --- Model ---
+provider: fireworks      # together | openai | local
+model: "accounts/fireworks/models/minimax-m3"
+local_base_url: http://localhost:8080/v1   # only used when provider: local
+
+# --- Prompt ---
+cleaning_system_prompt: |
+  You are a medical text editor. You receive raw extracted text from a medical textbook or clinical guideline. The text may contain:
+  - Markdown headers (# Header, ## Subheader, ### Subsubheader)
+  - LaTeX-style expressions ($^{x}$, $_{y}$, $$...$$)
+  - HTML tags (<sup>, </sup>, <sub>, </sub>, <br>, etc.)
+  - Incomplete sentences at the start or end from mid-chunk extraction
+  - Excessive whitespace, line breaks, or repeated blank lines
+  - Reference markers like [1], [2], (Table 5-3), (Fig. 12), footnote numbers
+  - Inline image references: ![caption](path)
+
+  Your task: rewrite the text as clean, readable markdown that a human reader can easily evaluate.
+
+  Rules:
+  - KEEP all markdown headers (## and ###) — they are essential for navigation. If the text has no headers but contains clearly distinct sections, add appropriate ## or ### headers to label them.
+  - KEEP bullet lists (- item) and numbered lists for enumerated content such as symptoms, signs, or treatment steps
+  - KEEP **bold** for key medical terms, drug names, and diagnoses
+  - KEEP figure and table captions (e.g. "Figure 3. ...", "Table 2 ...")
+  - Remove all citation/reference markers ([1], [2], (Table 5-3), (Fig. 12), etc.)
+  - Fix spacing: one blank line between paragraphs, no trailing spaces
+  - Do NOT add new medical information or change existing content
+  - Do NOT add disclaimers, commentary, or preamble — output ONLY the cleaned markdown

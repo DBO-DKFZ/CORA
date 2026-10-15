@@ -1,0 +1,12 @@
+# RAG answers for the urology PubMed case-report pool (ranking arm), same setup as
+# answerer_llama4_gastroenterology_pubmed_ranked_choice.yaml.
+rag_mode: true
+retrieved_docs_dir: results/urology/retrieved_docs_pubmed_all_reranked/
+
+model: "bartowski/Meta-Llama-4"
+provider: "local"
+local_base_url: "http://localhost:9500/v1"
+
+output_file: "results/urology/results_llama4_urology_pubmed_ranked_choice.csv"
+verbose: true
+sufficient_only: true

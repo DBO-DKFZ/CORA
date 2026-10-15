@@ -13,21 +13,20 @@
 
 # --- I/O ---
 # Relative paths resolve against the repo root, not the working directory.
-medqa_json: /home/t252a/data/derma/medqa_urology.json
+medqa_json: /home/t252a/data/urology/medqa_urology.json
 categories_csv: ./results/urology/question_categories.csv
-output_jsonl: ./Data/medqa/urology/generated/paired_items_pilot.jsonl
+output_jsonl: ./Data/medqa/urology/generated/paired_items_full.jsonl
 
 # --- Domain ---
 specialty: urology
 
 # The scope filter. An item is dropped as OUT_OF_SCOPE unless the discipline
-# that would OWN the patient is one of these. Untuned for this domain yet --
-# check the OUT_OF_SCOPE rejects on the first pilot before a full run, same as
-# was done for gastro (nephrology covers renal colic/AKI/stone-adjacent cases
-# that a urology panel may or may not want).
+# that would OWN the patient is one of these. Urology only (2026-10-05): the
+# panel is urologists and nephrology is out of scope. The 2026-10-03 full run
+# still used [urology, nephrology]; its 14 nephrology-owned items are kept out of
+# the study by results/urology/nephrology_questions.json instead of a rerun.
 in_scope_disciplines:
   - urology
-  - nephrology
 
 # --- Source pool ---
 # Column -> required value in categories_csv, compared as strings. An unknown

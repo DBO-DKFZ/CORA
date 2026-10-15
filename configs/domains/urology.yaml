@@ -1,6 +1,34 @@
-# Domain config for the urology run. Everything here is a fresh draft (no
-# prior categorize_questions_urology.py to extract from) — please review the
-# category/subcategory taxonomy before it's used for real.
+# Domain config for the urology run.
+#
+# Taxonomy reviewed 2026-10-03 against the categorized reader-study pool (923
+# ids, 737 after the paediatric exclusion). Changes from the original draft,
+# each driven by an observed problem:
+#   - split `renal_upper_tract` into `renal_upper_tract` (structural/surgical)
+#     and new `medical_renal`: about half of renal_upper_tract was nephrology
+#     (glomerulonephritis, Alport, tubular disorders, nephrogenic DI, transplant
+#     rejection, CKD complications, rhabdomyolysis), which a urologist panel may
+#     not be the right audience for. A separate category lets the sampler weight
+#     it down or to zero without losing ADPKD/UPJ/renal vascular items.
+#   - split `urologic_infection` into `urologic_infection` and new
+#     `sexually_transmitted_infection`: STIs (syphilis 24, LGV 7, urethritis,
+#     chancroid, donovanosis, herpes) were ~35% of the largest category, and
+#     chancre/LGV-type items are venereology rather than urology.
+#   - renamed `pediatric_congenital` -> `congenital_developmental`: after the
+#     paediatric exclusion only 22 items remained, and those are congenital
+#     anomalies, DSD and embryology questions that present in adults. The name
+#     now matches the contents; paediatric cases are still dropped upstream by
+#     results/urology/paediatric_questions.json.
+#   - renamed `female_pelvic_floor` -> `voiding_dysfunction_pelvic_floor`: it
+#     also holds neurogenic bladder, detrusor-sphincter dyssynergia and
+#     non-BPH urinary retention in men, so "female" was misleading.
+#   - added precedence rules for diseases that were splitting across categories
+#     on stem emphasis: urinary retention (bph_luts vs voiding), hydrocele
+#     (male_reproductive vs pediatric), condyloma (infection vs reproductive),
+#     primary hyperparathyroidism (urolithiasis vs renal vs other).
+#   - routed non-genitourinary tumours (cervical, vulvar, cauda equina from
+#     metastasis, chemotherapy toxicity) out of `urologic_oncology` into
+#     `other`, and stated that `other` is the off-scope bucket (NPH, hernia,
+#     gallstones, sarcoidosis), so the sampler can weight it to zero.
 
 domain: urology
 expert_label: "a urology expert"
@@ -10,51 +38,95 @@ disease_examples: ["benign prostatic hyperplasia", "renal cell carcinoma", "post
 disease_categories:
   - name: urologic_oncology
     description: >
-      genitourinary malignancy: renal cell carcinoma, urothelial (bladder
-      and upper tract) carcinoma, prostate cancer, testicular cancer,
-      penile cancer, adrenal tumors, etc.
+      genitourinary malignancy: renal cell carcinoma and other renal tumours
+      (oncocytoma, angiomyolipoma), urothelial (bladder and upper tract)
+      carcinoma, prostate cancer (including its metastatic complications such
+      as spinal cord compression), testicular germ cell and sex cord-stromal
+      tumours, penile cancer, adrenal tumours, von Hippel-Lindau disease, etc.
+      Non-genitourinary malignancies (cervical, vulvar, skin) and
+      chemotherapy toxicity unrelated to the urinary tract belong in other.
   - name: bph_luts
     description: >
-      benign prostatic hyperplasia and lower urinary tract symptoms
-      (obstructive/irritative voiding symptoms), including their medical
-      and surgical management.
+      benign prostatic hyperplasia and male lower urinary tract symptoms from
+      bladder outlet obstruction, including their medical and surgical
+      management and complications (TUR syndrome, post-obstructive diuresis).
+      Urinary retention belongs here when it is caused by BPH; otherwise use
+      voiding_dysfunction_pelvic_floor.
   - name: urolithiasis
     description: >
       kidney and ureteral stone disease: nephrolithiasis, ureterolithiasis,
-      renal colic, metabolic stone evaluation, and stone management
-      (medical, ESWL, ureteroscopy, PCNL).
+      renal colic, metabolic stone evaluation (including primary
+      hyperparathyroidism and cystinuria when the question is about stones),
+      and stone management (medical, ESWL, ureteroscopy, PCNL).
   - name: urologic_infection
     description: >
-      urinary tract and genital infections: cystitis, pyelonephritis,
-      urosepsis, prostatitis, epididymitis, orchitis, Fournier gangrene,
-      etc.
+      non-sexually-transmitted urinary tract and genital infections:
+      cystitis, pyelonephritis (including emphysematous and
+      xanthogranulomatous), renal/perinephric abscess, urosepsis, catheter-
+      associated UTI, prostatitis, epididymitis and orchitis, Fournier
+      gangrene, hemorrhagic cystitis, genitourinary tuberculosis, urogenital
+      schistosomiasis, etc. Sexually transmitted infections belong in
+      sexually_transmitted_infection.
+  - name: sexually_transmitted_infection
+    description: >
+      sexually transmitted infections of the genitourinary tract: gonococcal
+      and non-gonococcal (chlamydial) urethritis, syphilis, chancroid,
+      lymphogranuloma venereum, granuloma inguinale, genital herpes,
+      condyloma acuminata/HPV, trichomoniasis, reactive arthritis following
+      urethritis, etc.
   - name: male_reproductive
     description: >
-      male reproductive and sexual health: erectile dysfunction, male
-      infertility, varicocele, hypogonadism, Peyronie disease, priapism,
-      etc.
-  - name: female_pelvic_floor
+      male reproductive, scrotal and sexual health: erectile dysfunction,
+      male infertility (including Klinefelter syndrome and obstructive
+      azoospermia), varicocele, hydrocele, spermatocele/epididymal cyst,
+      testicular torsion, hypogonadism, ejaculatory disorders, Peyronie
+      disease, priapism, etc.
+  - name: voiding_dysfunction_pelvic_floor
     description: >
-      female urology and pelvic floor disease: urinary incontinence
-      (stress/urge), overactive bladder, pelvic organ prolapse, neurogenic
-      bladder, interstitial cystitis/bladder pain syndrome.
-  - name: pediatric_congenital
+      functional and neurogenic bladder disease in either sex: stress, urge
+      and overflow urinary incontinence, overactive bladder, urinary
+      retention not caused by BPH (neurogenic, drug-induced, postpartum,
+      postoperative), detrusor-sphincter dyssynergia, neurogenic bladder,
+      interstitial cystitis/bladder pain syndrome, pelvic organ prolapse,
+      genitourinary syndrome of menopause.
+  - name: congenital_developmental
     description: >
-      pediatric and congenital genitourinary disease: vesicoureteral
-      reflux, hypospadias, undescended testis (cryptorchidism), posterior
-      urethral valves, congenital renal/ureteral anomalies, etc.
+      congenital and developmental genitourinary disease: vesicoureteral
+      reflux, posterior urethral valves, hypospadias, undescended testis,
+      duplex/ectopic ureter, renal agenesis/ectopia/fusion (horseshoe kidney),
+      multicystic dysplastic kidney, disorders of sex development (androgen
+      insensitivity, congenital adrenal hyperplasia), and genitourinary
+      embryology. Adult presentations of these belong here too.
   - name: renal_upper_tract
     description: >
-      non-oncologic renal and upper-tract structural disease: simple and
-      complex renal cysts, ureteropelvic junction obstruction,
-      hydronephrosis, renal vascular disease (renal artery
-      stenosis/infarction), etc.
+      non-oncologic structural and surgical disease of the kidney and upper
+      tract: simple and complex renal cysts, polycystic kidney disease,
+      medullary sponge kidney, papillary necrosis, ureteropelvic junction
+      obstruction, hydronephrosis and obstructive uropathy, retroperitoneal
+      fibrosis, renal vascular disease (renal artery stenosis, renal
+      infarction, renal vein thrombosis), living kidney donation, etc.
+  - name: medical_renal
+    description: >
+      medical kidney disease (nephrology): glomerular disease
+      (glomerulonephritis, IgA nephropathy, Alport syndrome, Goodpasture,
+      nephrotic syndrome), tubular disorders (renal tubular acidosis, Fanconi
+      syndrome, nephrogenic diabetes insipidus), acute interstitial
+      nephritis, rhabdomyolysis and other acute kidney injury, chronic kidney
+      disease and its complications (renal osteodystrophy, anemia), and
+      kidney transplant rejection and immunosuppression.
   - name: trauma_reconstructive
     description: >
-      genitourinary trauma (renal, ureteral, bladder, urethral, genital)
-      and reconstructive disease such as urethral stricture.
+      genitourinary trauma (renal, ureteral, bladder, urethral, genital),
+      iatrogenic injury (ureteral injury, genitourinary fistula such as
+      vesicovaginal/ureterovaginal fistula, pelvic nerve injury after
+      surgery), and reconstructive disease such as urethral stricture.
   - name: other
-    description: "does not fit any of the above categories"
+    description: >
+      does not fit any of the above categories, including questions outside
+      urology: neurologic disease where urinary symptoms are incidental
+      (normal pressure hydrocephalus, cauda equina syndrome), central
+      diabetes insipidus, hernia, gallstones, liver disease, systemic disease
+      (sarcoidosis), and non-genitourinary malignancy.
 
 prevalence_examples:
   common_context: "seen routinely in general urology practice"
@@ -81,16 +153,20 @@ visual_reasoning_text: >
 
 # DRAFT — please review before use. Keys must match disease_categories names
 # above, Title-Cased-with-spaces (e.g. "bph_luts" -> "Bph Luts").
+# Keys must match disease_categories names above, Title-Cased-with-spaces
+# (e.g. "bph_luts" -> "Bph Luts").
 subcategories:
-  Urologic Oncology: ["Renal Cell Carcinoma", "Bladder Cancer", "Prostate Cancer", "Testicular Cancer", "Upper Tract & Penile Malignancy"]
+  Urologic Oncology: ["Renal Cell Carcinoma", "Bladder Cancer", "Prostate Cancer", "Testicular Cancer", "Upper Tract & Penile Malignancy", "Adrenal & Hereditary Tumour Syndromes"]
   Bph Luts: ["Benign Prostatic Hyperplasia", "Lower Urinary Tract Symptoms & Management"]
   Urolithiasis: ["Nephrolithiasis", "Ureteral Stones", "Metabolic Stone Evaluation"]
-  Urologic Infection: ["Urinary Tract Infection", "Pyelonephritis & Urosepsis", "Prostatitis & Epididymo-orchitis"]
-  Male Reproductive: ["Erectile Dysfunction", "Male Infertility", "Varicocele & Hypogonadism", "Peyronie Disease"]
-  Female Pelvic Floor: ["Urinary Incontinence", "Overactive Bladder", "Pelvic Organ Prolapse", "Neurogenic Bladder"]
-  Pediatric Congenital: ["Vesicoureteral Reflux", "Hypospadias & Genital Anomalies", "Undescended Testis", "Congenital Renal/Ureteral Anomalies"]
-  Renal Upper Tract: ["Renal Cysts & Masses (Non-Oncologic)", "UPJ Obstruction & Hydronephrosis", "Renal Vascular Disease"]
-  Trauma Reconstructive: ["Genitourinary Trauma", "Urethral Stricture Disease"]
-  Other: ["Systemic Disease Manifestations", "Unclassified"]
+  Urologic Infection: ["Urinary Tract Infection", "Pyelonephritis & Urosepsis", "Prostatitis & Epididymo-orchitis", "Atypical & Parasitic Infection"]
+  Sexually Transmitted Infection: ["Urethritis (Gonococcal/Non-gonococcal)", "Genital Ulcer Disease", "Genital Warts & HPV"]
+  Male Reproductive: ["Erectile Dysfunction", "Male Infertility", "Varicocele & Hypogonadism", "Scrotal Disease (Torsion/Hydrocele)", "Peyronie Disease & Priapism"]
+  Voiding Dysfunction Pelvic Floor: ["Urinary Incontinence", "Overactive Bladder", "Urinary Retention", "Neurogenic Bladder", "Pelvic Organ Prolapse & Bladder Pain"]
+  Congenital Developmental: ["Vesicoureteral Reflux", "Hypospadias & Genital Anomalies", "Undescended Testis", "Congenital Renal/Ureteral Anomalies", "Disorders of Sex Development"]
+  Renal Upper Tract: ["Cystic Kidney Disease", "UPJ Obstruction & Hydronephrosis", "Renal Vascular Disease"]
+  Medical Renal: ["Glomerular Disease", "Tubular & Interstitial Disease", "Chronic Kidney Disease", "Kidney Transplantation"]
+  Trauma Reconstructive: ["Genitourinary Trauma", "Iatrogenic Injury & Fistula", "Urethral Stricture Disease"]
+  Other: ["Neurologic Disease", "Systemic Disease Manifestations", "Unclassified"]
 
 manual_dedup_patches: {}

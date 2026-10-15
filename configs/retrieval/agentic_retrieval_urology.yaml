@@ -1,4 +1,4 @@
-input_json: "/home/t252a/data/derma/medqa_urology.json"
+input_json: "/home/t252a/data/urology/medqa_urology.json"
 output_dir: "results/urology/retrieved_docs/"
 verbose: true
 

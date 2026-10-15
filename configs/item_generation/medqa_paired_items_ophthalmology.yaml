@@ -19,7 +19,7 @@
 
 # --- I/O ---
 # Relative paths resolve against the repo root, not the working directory.
-medqa_json: /home/t252a/data/derma/medqa_ophthalmology.json
+medqa_json: /home/t252a/data/ophthalmology/medqa_ophthalmology.json
 categories_csv: ./results/ophthalmology/question_categories.csv
 output_jsonl: ./Data/medqa/ophthalmology/generated/paired_items_pilot.jsonl
 
@@ -42,10 +42,10 @@ pool_filters:
   question_type: diagnosis
   requires_visual_reasoning: "False"
 
-# The reader panel is adult specialists, so paediatric sources are dropped
-# before any paid call. Set false for a paediatric panel; the model is still
-# asked for is_adult either way, as a backstop.
-adults_only: true
+# Child cases are KEPT (user decision, 2026-10-10): ophthalmologists treat
+# children (strabismus, amblyopia, ROP, retinoblastoma). false also turns off
+# the two later child checks (model is_adult and the vignette word scan).
+adults_only: false
 
 # Questions to stride-sample when neither --n nor --all is given.
 n_pilot: 50
@@ -57,6 +57,14 @@ model: zai-org/GLM-5.3
 provider: together
 verifier_model: openai/gpt-oss-120b
 verifier_provider: together
+
+# Low effort everywhere (2026-10-11). Since ~Oct 11, GLM-5.3 on Together thinks
+# 12k-47k tokens per prepare call at its default (max); "medium" was no shorter
+# (tested on 3 real sources), "low" ~500 tokens in ~5 s. The first 10 rows of
+# paired_items_full.jsonl were made at the default and have no
+# gen_reasoning_effort.
+generation_reasoning_effort: low
+verifier_reasoning_effort: low
 
 generation_temperature: 0.1   # the review call is always temperature 0
 generation_attempts: 3        # schema retries per item before it is deferred

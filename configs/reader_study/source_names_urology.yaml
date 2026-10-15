@@ -1,0 +1,37 @@
+# Display names for cited sources in the urology reader-study forms, keyed by the
+# vector store's document_title (guidelines) or book_title (books).
+# 06b_source_names.py looks each cited source up here; case reports need no entry
+# (their title, journal and year come from the vector store).
+#
+# Guideline names follow the EAU's own "EAU Guidelines on <topic>" titles, with the
+# year from the file name. Written from the file names, not checked against each
+# PDF's title page.
+#
+# Books: the urology book file has no "# CHAPTER N" headings, so chapter lookup
+# can't work -- chapters: false.
+
+books:
+  Smith_and_Tanaghos_General_Urology:
+    name: "Smith & Tanagho's General Urology, 19th edition"
+    chapters: false
+
+guidelines:
+  EAU_ASCO_Guidelines_on_Penile_Cancer_2025: "EAU-ASCO Guidelines on Penile Cancer (2025)"
+  EAU_EANM_ESTRO_ESUR_ISUP_SIOG_Guidelines_on_Prostate_Cancer_2025: "EAU-EANM-ESTRO-ESUR-ISUP-SIOG Guidelines on Prostate Cancer (2025)"
+  EAU_Guidelines_on_Chronic_Pelvic_Pain_2025: "EAU Guidelines on Chronic Pelvic Pain (2025)"
+  EAU_Guidelines_on_Muscle_Invasive_Bladder_Cancer_2025: "EAU Guidelines on Muscle-invasive and Metastatic Bladder Cancer (2025)"
+  EAU_Guidelines_on_Neuro_Urology_2025: "EAU Guidelines on Neuro-Urology (2025)"
+  EAU_Guidelines_on_Non_Neurogenic_Male_LUTS_2025: "EAU Guidelines on the Management of Non-neurogenic Male Lower Urinary Tract Symptoms (LUTS) (2025)"
+  EAU_Guidelines_on_Non_muscle_Invasive_Bladder_Cancer_2025: "EAU Guidelines on Non-muscle-invasive Bladder Cancer (2025)"
+  EAU_Guidelines_on_Non_neurogenic_Female_LUTS_2025: "EAU Guidelines on Non-neurogenic Female Lower Urinary Tract Symptoms (LUTS) (2025)"
+  EAU_Guidelines_on_Paediatric_Urology_2025: "EAU Guidelines on Paediatric Urology (2025)"
+  EAU_Guidelines_on_Primary_Urethral_Carcinoma_2025: "EAU Guidelines on Primary Urethral Carcinoma (2025)"
+  EAU_Guidelines_on_Renal_Cell_Carcinoma_2025: "EAU Guidelines on Renal Cell Carcinoma (2025)"
+  EAU_Guidelines_on_Renal_Transplantation_2025: "EAU Guidelines on Renal Transplantation (2025)"
+  EAU_Guidelines_on_Sexual_and_Reproductive_Health_2025: "EAU Guidelines on Sexual and Reproductive Health (2025)"
+  EAU_Guidelines_on_Testicular_Cancer_2025: "EAU Guidelines on Testicular Cancer (2025)"
+  EAU_Guidelines_on_Upper_Urinary_Tract_Urothelial_Carcinoma_2025: "EAU Guidelines on Upper Urinary Tract Urothelial Carcinoma (2025)"
+  EAU_Guidelines_on_Urethral_Strictures_2025: "EAU Guidelines on Urethral Strictures (2025)"
+  EAU_Guidelines_on_Urolithiasis_2025: "EAU Guidelines on Urolithiasis (2025)"
+  EAU_Guidelines_on_Urological_Infections_2025: "EAU Guidelines on Urological Infections (2025)"
+  EAU_Guidelines_on_Urological_Trauma_2025: "EAU Guidelines on Urological Trauma (2025)"

@@ -1,0 +1,12 @@
+# RAG answers for the ophthalmology PubMed case-report pool (150 clean items) (ranking arm), same setup as
+# answerer_llama4_gastroenterology_pubmed_ranked_choice.yaml.
+rag_mode: true
+retrieved_docs_dir: results/ophthalmology/retrieved_docs_pubmed_all_reranked/
+
+model: "bartowski/Meta-Llama-4"
+provider: "local"
+local_base_url: "http://localhost:9500/v1"
+
+output_file: "results/ophthalmology/results_llama4_ophthalmology_pubmed_ranked_choice.csv"
+verbose: true
+sufficient_only: true

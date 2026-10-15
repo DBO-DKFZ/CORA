@@ -1,4 +1,4 @@
-input_json: "/home/t252a/data/derma/medqa_ophthalmology.json"
+input_json: "/home/t252a/data/ophthalmology/medqa_ophthalmology.json"
 output_csv: "results/ophthalmology/question_categories.csv"
 domain_config: "configs/domains/ophthalmology.yaml"
 

@@ -1,0 +1,23 @@
+# Re-categorization of the urology reader-study pool under the reviewed taxonomy
+# (see the change log at the top of configs/domains/urology.yaml).
+#
+# Scoped to the 923 question_ids actually reachable by the reader-study
+# samplers (union of the MCQ arm's results_llama4_urology_rag.csv and the
+# ranking arm's results_llama4_urology_ranked_choice.csv) rather than the full
+# 8802-question pool — nothing outside that union can ever be sampled.
+#
+# Writes to a NEW output_csv rather than question_categories.csv because
+# categorize_questions.py is append-only and resumable: pointed at the original
+# file it would treat all rows as done and classify nothing. Keeping them
+# separate also avoids leaving one file half on each taxonomy.
+#
+# Same model as the original urology run (gastro likewise kept its v1 model).
+input_json: "/home/t252a/data/urology/medqa_urology_reader_study_pool.json"
+output_csv: "results/urology/question_categories_v2.csv"
+domain_config: "configs/domains/urology.yaml"
+
+model: "claude-sonnet-4-6"
+provider: "anthropic"
+
+verbose: false
+max_workers: 8

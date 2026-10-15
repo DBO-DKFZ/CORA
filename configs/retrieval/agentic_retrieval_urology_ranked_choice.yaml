@@ -1,0 +1,128 @@
+# Ranking arm: retrieval for the pipeline-built paired items
+# (Data/medqa/urology/generated/paired_items_full.jsonl, exported diagnosis_only).
+# Copied from agentic_retrieval_urology.yaml; only input/output changed and the
+# categories_csv/question_structure_filter block dropped -- every item is already
+# an adult diagnosis vignette, same as agentic_retrieval_gastroenterology_ranked_choice.yaml.
+input_json: "/home/t252a/data/urology/medqa_urology_ranked_choice.json"
+output_dir: "results/urology/retrieved_docs_ranked_choice/"
+verbose: true
+
+
+# ChromaDB — both collections live in chromadbs/urology, mirroring
+# chromadbs/ophthalmology. urology_book is Smith & Tanagho's General Urology
+# (2,263 chunks), built with `build_index.py --corpora urology_book`.
+chroma_path: "chromadbs/urology"
+collection_name: "urology_guidelines"
+books_collection_name: "urology_book"
+
+# What each collection contains, in prose. These are interpolated into the
+# planner and critic prompts. Without them the planner is asked to pick between
+# "the primary medical collection" and "the books collection" — two labels with
+# no content — and so cannot discriminate: on the ophthalmology run it chose
+# BOTH for 94% of questions and "primary" alone for 4 of 1,107. Omit them and
+# the prompts revert to that original wording.
+collection_description: >
+  EAU 2025 clinical practice guidelines (19 documents). Graded recommendations
+  telling a clinician what to DO for a patient whose condition is already
+  identified. Strong on both halves of that:
+  (a) DIAGNOSTIC WORK-UP — which investigation to order and in what sequence,
+  when to image and with what modality, when to biopsy, staging, risk
+  stratification, screening and surveillance intervals;
+  (b) TREATMENT — drug and procedure selection, management algorithms,
+  operative indications, follow-up.
+  A question of the form "which test / what is the next step / how is this
+  staged" is core content here even when it is a diagnostic question.
+  Weak on descriptive knowledge: it does not teach what a disease looks like.
+  Little pathophysiology, few classic-presentation descriptions, and almost
+  nothing to identify an unnamed condition from a constellation of signs. No
+  coverage at all of conditions without a management controversy
+  (paraphimosis, renal abscess, sexually transmitted infections, medical renal
+  disease, paediatric renal tumours), nor of anatomy, embryology, microbiology
+  or histopathology detail.
+books_collection_description: >
+  Smith & Tanagho's General Urology, 19th edition (41 chapters). A textbook,
+  so it teaches what diseases ARE: definitions, classic clinical
+  presentations, differential diagnosis, the sign-to-disease associations
+  needed to name an unnamed condition, plus anatomy, embryology, laboratory
+  and imaging findings, microbiology, histopathology and mechanism of disease.
+  Covers the whole of urology including topics with no EAU guideline, plus
+  adjacent nephrology, endocrine and paediatric material.
+  Weaker than the guidelines on anything current and graded: treatment
+  recommendations, operative indications, surveillance schedules, and
+  present-day work-up sequences.
+
+# Embedding — must match what built BOTH collections above. Querying an index
+# with a different embedding model silently returns nonsense.
+embed_model: "Snowflake/snowflake-arctic-embed-l-v2.0"
+topk: 10 # This is the k for each retrieval, so total docs could be higher if multiple query decompositions are generated.
+
+# Agent
+# NOTE: qwen3-235b-a22b-instruct-2507 was retired from Fireworks' serverless
+# catalog (now dedicated-deployment only, 404s otherwise). Kept on minimax-m3
+# to match the ophthalmology run, so the two are comparable.
+agent_model: "accounts/fireworks/models/minimax-m3"
+provider: "fireworks"  # together | openai | fireworks | local
+local_base_url: "http://localhost:8000/v1"
+max_iterations: 3
+enable_query_decomposition: true
+enable_self_critique: true
+confidence_threshold: 0.5
+
+# Set to true to re-run questions that had JSON parse failures in a previous run
+rerun_fallbacks: true
+
+# Never exclude the guidelines. The planner's choice becomes "primary" alone or
+# "primary" + "books"; books-alone is unreachable. Measured reason: given the
+# prose descriptions above, the planner sent 69.3% of questions to the textbook
+# alone and to the guidelines alone for 7 of 254, so the guideline corpus was
+# not searched at all for most of the set and the run could not say what it
+# does or does not cover. Enforced in code (_normalize_collections), not just
+# in the prompt.
+always_search_primary: true
+
+# How the retrieved documents are shown to the critic.
+#
+# "truncate" (the default, and what every earlier run used) sends every
+# document cut to critique_truncate_chars. Urology chunks average 1,298 chars,
+# so a 500-char cap showed the critic 19% of the text it was judging, and the
+# cost climbed each iteration because the document set is cumulative: 9,641
+# doc-instances were sent for 5,309 unique documents, 1.82x redundancy.
+#
+# "top_n" sends the nearest documents complete, ranked by vector distance
+# rather than list position — documents arrive blocked by collection, so a
+# plain slice took 85% guidelines at positions 0-9 and 94% books from position
+# 10.
+#
+# Measured on 40 vignettes, one query, both collections. Note that the nearest
+# chunks are NOT average-length: the top-5 average 2,351 chars, 1.81x the
+# corpus mean, because a longer chunk matches more queries. So per call at
+# iteration 1:
+#     truncate 500, 20 docs   9,751 chars  2,438 tok   (today)
+#     top-3 full              7,185 chars  1,796 tok   -26%
+#     top-5 full             11,755 chars  2,939 tok   +21%
+#     top-5, 12k budget       8,975 chars  2,244 tok    -8%
+# The saving is not mainly per call — it is that top_n is fixed-size while
+# truncate grows with the accumulating document set, and doubles again now
+# that always_search_primary sends every question to both collections.
+critique_strategy: "top_n"
+critique_max_docs: 5
+# Caps the block at ~3,000 tokens. Binds on 40% of questions, which then show
+# the nearest 3-4 documents instead of 5 — the farthest are dropped first.
+# Raise toward 16000 for breadth, lower toward 8000 to save tokens.
+critique_max_chars: 12000
+# Guard against one outlier eating the budget: the longest urology chunk is
+# 25,133 chars.
+critique_per_doc_max_chars: 4000
+
+# THE SAME FIX as gastroenterology: "documents" is limited to exactly what the
+# critic verified sufficiency on (its top_n selection on the final call), not
+# the full cumulative retrieval pool. Without this, the reranker (and,
+# downstream, the answerer) reorders/truncates the full pool independently of
+# what the critic actually judged — measured on MedQA gastroenterology (n=60
+# sample): mean overlap between the critic's top 5 and the reranker's kept top
+# 10 was only 2.65/5, and only 12% of questions kept all 5. A document the
+# critic never saw could end up in the answerer's context, and one it verified
+# as sufficient could be dropped entirely. The full retrieved pool is still
+# kept as all_retrieved_documents for audit; only what feeds the
+# reranker/answerer is narrowed.
+output_critique_docs_only: true

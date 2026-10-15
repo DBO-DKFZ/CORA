@@ -62,3 +62,4 @@ upload:
 
 form:
   type: mcq                               # 07_create_jotform_survey.py
+  theme_form: "262602567758063"           # copy the ranking template's theme, so both arms' forms match

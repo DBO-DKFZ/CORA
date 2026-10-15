@@ -10,7 +10,7 @@
 
 # Same 584-item pool as the other two arms (paired_items_to_medqa.py output,
 # both diagnosis and investigation questions).
-input_json: "/home/t252a/data/derma/gastroenterology_pubmed.json"
+input_json: "/home/t252a/data/gastroenterology/gastroenterology_pubmed.json"
 output_dir: "results/gastroenterology/retrieved_docs_pubmed_guidelines/"
 verbose: true
 

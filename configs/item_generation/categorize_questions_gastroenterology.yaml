@@ -1,4 +1,4 @@
-input_json: "/home/t252a/data/derma/medqa_gastroenterology.json"
+input_json: "/home/t252a/data/gastroenterology/medqa_gastroenterology.json"
 output_csv: "results/gastroenterology/question_categories.csv"
 domain_config: "configs/domains/gastroenterology.yaml"
 

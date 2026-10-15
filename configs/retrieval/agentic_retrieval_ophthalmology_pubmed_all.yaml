@@ -1,0 +1,41 @@
+# ALL THREE collections (case reports + guidelines + textbook) for the
+# ophthalmology PubMed paired-item pool (diagnosis-only export of the 150 clean
+# items). Same settings as agentic_retrieval_urology_pubmed_all.yaml.
+#
+#   python run_agentic_retrieval_pubmed.py \
+#       --config configs/retrieval/agentic_retrieval_ophthalmology_pubmed_all.yaml
+#
+# ophthalmology_case_reports was built 2026-10-11 by ingest_case_reports.py from
+# Data/pubmed_cases/ophthalmology/raw/case_reports_2004_2024.jsonl, excluding all
+# 1188 post-cutoff PMCIDs (intermediate/item_source_ids_2025_2026.jsonl).
+# The 150 items = kept pairs with no LENGTH_TELL / GIVEAWAY_FINDING /
+# UNANSWERABLE flag (generated/paired_items_clean.jsonl).
+
+input_json: "/home/t252a/data/ophthalmology/medqa_ophthalmology_pubmed_ranked_choice.json"
+output_dir: "results/ophthalmology/retrieved_docs_pubmed_all/"
+verbose: true
+
+chroma_path: "chromadbs/ophthalmology"
+case_reports_collection_name: "ophthalmology_case_reports"
+guidelines_collection_name: "ophthalmology_guidelines"
+books_collection_name: "ophthalmology_book"
+
+embed_model: "Snowflake/snowflake-arctic-embed-l-v2.0"
+topk: 10
+
+agent_model: "accounts/fireworks/models/minimax-m3"
+provider: "fireworks"  # together | openai | fireworks | local
+local_base_url: "http://localhost:8000/v1"
+max_iterations: 3
+enable_query_decomposition: true
+enable_self_critique: true
+confidence_threshold: 0.5
+
+rerun_fallbacks: true
+
+# Kept identical to the urology/gastro arms.
+critique_strategy: "top_n"
+critique_max_docs: 5
+critique_max_chars: 12000
+critique_per_doc_max_chars: 4000
+output_critique_docs_only: true

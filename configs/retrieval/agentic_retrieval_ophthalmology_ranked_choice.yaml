@@ -1,0 +1,120 @@
+input_json: "/home/t252a/data/ophthalmology/medqa_ophthalmology_ranked_choice.json"
+output_dir: "results/ophthalmology/retrieved_docs_ranked_choice/"
+verbose: true
+
+# MedQA paired items for the ranking arm (export_medqa_schema --method
+# diagnosis_only), same as urology_ranked_choice. All are vignettes already, so
+# there is no category filter.
+
+# ChromaDB — both collections live in chromadbs/ophthalmology, mirroring
+# chromadbs/urology and chromadbs/gastroenterology. ophthalmology_book is Kanski's
+# Clinical Ophthalmology, 8th ed. (2016), which replaced Khurana's Comprehensive
+# Ophthalmology, 4th ed. (2007), on 2026-10-10. The guideline set was revised the
+# same day (European additions, pre-2020 documents moved to Data/Ophthalmology_excluded/).
+chroma_path: "chromadbs/ophthalmology"
+collection_name: "ophthalmology_guidelines"
+books_collection_name: "ophthalmology_book"
+
+# What each collection contains, in prose. These are interpolated into the
+# planner and critic prompts. Without them the planner is asked to pick between
+# "the primary medical collection" and "the books collection" — two labels with
+# no content — and so cannot discriminate: on this run it chose BOTH for 94% of
+# questions and "primary" alone for 4 of 1,107. Omit them and the prompts
+# revert to that original wording.
+collection_description: >
+  Clinical guidelines from EGS, ESCRS, EURETINA, EUGOGO, AAO and RCOphth (22
+  documents). Graded recommendations telling a clinician what to DO for a
+  patient whose condition is already identified. Strong on both halves of
+  that:
+  (a) DIAGNOSTIC WORK-UP — which investigation to order and in what sequence,
+  when to image, staging, risk stratification, screening and surveillance
+  intervals;
+  (b) TREATMENT — drug and procedure selection, surgical indications,
+  management algorithms, follow-up.
+  A question of the form "which test / what is the next step / how is this
+  staged" is core content here even when it is a diagnostic question.
+  GLAUCOMA is the deepest single area (EGS's full terminology-and-guidelines
+  volume, 6th edition). CATARACT and REFRACTIVE SURGERY are well covered
+  (ESCRS's 2024 cataract recommendations and its refractive surgery
+  recommendations, plus RCOphth's cataract-and-dementia pathway). MEDICAL
+  RETINA via EURETINA: diabetic macular oedema and diabetic retinopathy
+  (anti-VEGF, steroids, laser, vitrectomy, systemic control) and neovascular
+  AMD (OCT and angiography, anti-VEGF regimens, photodynamic therapy,
+  submacular haemorrhage). THYROID EYE DISEASE via EUGOGO (activity and
+  severity grading, glucocorticoids, mycophenolate, orbital radiotherapy,
+  biologics, rehabilitative surgery). Also covered via AAO Preferred Practice
+  Patterns: bacterial keratitis, corneal ectasia, corneal oedema and
+  opacification, dry eye, blepharitis, conjunctivitis, adult strabismus,
+  amblyopia, and paediatric eye evaluations; via RCOphth: macular hole,
+  post-operative macular oedema, post-vitrectomy day-1 review, ocular tumour
+  referral pathways and ophthalmic pathology; via RCPCH/RCOphth: ROP
+  screening.
+  Weak on descriptive knowledge: it does not teach what a disease looks like.
+  Little pathophysiology, few classic-presentation descriptions, and almost
+  nothing to identify an unnamed condition from a constellation of signs. No
+  dedicated coverage of uveitis, neuro-ophthalmology, retinal vascular
+  occlusion, retinal detachment, oculoplastics beyond blepharitis and thyroid
+  eye disease, nor of anatomy, embryology, microbiology or histopathology
+  detail.
+books_collection_description: >
+  Kanski's Clinical Ophthalmology (8th edition, 2016), a systematic clinical
+  textbook with one chapter per region or disease group: eyelids, lacrimal
+  drainage, orbit, dry eye, conjunctiva, cornea, corneal and refractive
+  surgery, episclera and sclera, lens, glaucoma, uveitis, ocular tumours,
+  retinal vascular disease, acquired macular disorders, hereditary fundus
+  dystrophies, retinal detachment, vitreous opacities, strabismus,
+  neuro-ophthalmology, ocular side effects of systemic medication, and trauma.
+  A textbook, so it teaches what diseases ARE: for each condition its clinical
+  signs, investigation and treatment, the differential diagnosis, and the
+  sign-to-disease associations needed to name an unnamed condition. Covers
+  the whole of clinical ophthalmology including topics with no guideline
+  above — uveitis, neuro-ophthalmology, ocular tumours, retinal vascular
+  occlusion, retinal detachment and inherited retinal disease in particular.
+  Weaker than the guidelines on anything graded or recent: formal
+  recommendations, surveillance schedules and treatments introduced after
+  2016. Little on optics and refraction or on basic science (embryology,
+  physiology, microbiology).
+
+# Embedding — must match what built BOTH collections above. Querying an index
+# with a different embedding model silently returns nonsense.
+embed_model: "Snowflake/snowflake-arctic-embed-l-v2.0"
+topk: 10
+
+# Agent
+# NOTE: qwen3-235b-a22b-instruct-2507 was retired from Fireworks' serverless
+# catalog (now dedicated-deployment only, 404s otherwise). Kept on minimax-m3
+# to match the urology/gastroenterology runs, so all three are comparable.
+agent_model: "accounts/fireworks/models/minimax-m3"
+provider: "fireworks"  # together | openai | fireworks | local
+local_base_url: "http://localhost:8000/v1"
+max_iterations: 3
+enable_query_decomposition: true
+enable_self_critique: true
+confidence_threshold: 0.5
+
+# Set to true to re-run questions that had JSON parse failures in a previous run
+rerun_fallbacks: true
+
+# Never exclude the guidelines. The planner's choice becomes "primary" alone or
+# "primary" + "books"; books-alone is unreachable. Measured reason: given the
+# prose descriptions above, the planner sent most questions to both
+# collections rather than searching the guideline corpus alone, so without
+# this the run could not say what the guideline corpus does or does not
+# cover. Enforced in code (_normalize_collections), not just in the prompt.
+always_search_primary: true
+
+# How the retrieved documents are shown to the critic. See urology's comment
+# on this key for the measured reasoning ("truncate" undershows the critic
+# on longer chunks and grows unboundedly across iterations; "top_n" sends the
+# nearest documents complete, ranked by vector distance).
+critique_strategy: "top_n"
+critique_max_docs: 5
+critique_max_chars: 12000
+critique_per_doc_max_chars: 4000
+
+# "documents" is limited to exactly what the critic verified sufficiency on,
+# not the full cumulative retrieval pool — see urology's/gastroenterology's
+# comment on this key. The full retrieved pool is still kept as
+# all_retrieved_documents for audit; only what feeds the reranker/answerer is
+# narrowed.
+output_critique_docs_only: true

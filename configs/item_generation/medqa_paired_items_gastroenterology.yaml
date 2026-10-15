@@ -13,7 +13,7 @@
 
 # --- I/O ---
 # Relative paths resolve against the repo root, not the working directory.
-medqa_json: /home/t252a/data/derma/medqa_gastroenterology.json
+medqa_json: /home/t252a/data/gastroenterology/medqa_gastroenterology.json
 categories_csv: ./results/gastroenterology/question_categories.csv
 output_jsonl: ./Data/medqa/gastroenterology/generated/paired_items_full.jsonl
 

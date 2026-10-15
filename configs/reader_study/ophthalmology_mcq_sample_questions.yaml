@@ -1,0 +1,141 @@
+# --- I/O ---
+# Ophthalmology MCQ arm: MedQA vignettes answered by the RAG run on the rebuilt
+# corpus (2026-10-11: 22 guidelines + Kanski). Run through 00_pipeline.py with
+# arms/ophthalmology_mcq.yaml, which sets where the sample is written (mcq/1_sampled).
+input_csv: ./results/ophthalmology/results_llama4_ophthalmology_rag.csv
+# Raw categories (no dedup/cleaning pass for ophthalmology). Its disease_category
+# labels are already a fixed list of 10, and it has every column the sampler reads.
+categories_csv: ./results/ophthalmology/question_categories.csv
+
+# --- Hand-picked groups (user decision 2026-10-12) ---
+# The groups come from the picks file instead of the sampler (MCQ layout D: 4 PubMed
+# AI-wrong + 1 PubMed AI-correct case among them, rows read from pubmed_input_csv).
+# The sampling settings below still define the filters and exclusion lists every
+# pick must pass, and n_correct / n_incorrect are the per-group quotas it must meet.
+fixed_groups:
+  file: ./configs/reader_study/ophthalmology_handpicks.yaml
+  section: mcq
+pubmed_input_csv: ./results/ophthalmology/results_llama4_ophthalmology_pubmed_ranked_choice.csv
+
+# --- Sampling ---
+# Same per-group design as urology MCQ: 13 AI-correct + 3 AI-incorrect = 16 per group.
+# At most 3 groups so every question can be spot-checked by hand (user decision,
+# 2026-10-12). After the exclusion lists below, the sampler's pool has only 8
+# AI-incorrect items for the 9 needed, so one is shown to two groups.
+n_groups: 3       # number of physician groups
+n_correct: 13      # correct LLM answers per group
+n_incorrect: 3     # incorrect LLM answers per group (guaranteed per group)
+# Incorrect pool short of n_groups x n_incorrect -> use every case once and repeat
+# random ones to fill the gap. A repeat never lands in the same group as its first copy.
+reuse_incorrect_if_short: true
+random_seed: 42
+max_workers: 8     # parallel LLM calls for source cleaning
+
+correct_strata_dimensions:
+  - question_type
+  - disease_category
+
+incorrect_strata_dimensions:
+  - question_type
+  - disease_category
+
+
+# --- Filtering ---
+# gpt-5 difficulty (2026-10-11, results/ophthalmology/question_difficulty.csv), rated
+# on the 287 questions either arm can draw (subset file
+# /home/t252a/data/ophthalmology/medqa_ophthalmology_reader_study_pool.json):
+# 243 easy / 44 medium / 0 hard -- the same ~85/15 split as urology and gastro.
+# 2026-10-11 eligible pool (281): easy 220 correct / 20 wrong, medium 31 correct / 10 wrong.
+difficulty_csv: ./results/ophthalmology/question_difficulty.csv
+priority_difficulties: [medium, hard]
+guideline_report_csv: null   # no ophthalmology equivalent of derma's eadv_guidelines corpus
+
+exclude_visual: true    # true → exclude questions where requires_visual_reasoning is true
+max_used_sources: 6     # null → no limit; set to e.g. 5 to exclude questions with >5 used sources
+
+# Child cases are KEPT (user decision, 2026-10-10), so no paediatric list.
+# Hand-labelled lists (2026-10-12): neuro-ophthalmology excluded (user decision),
+# reworded MedMCQA duplicates (one copy kept), systemic "eye hook" questions,
+# picture-in-words stems, and broken stems / debatable keys. Each entry has a reason.
+exclude_ids_from:
+  - ./results/ophthalmology/neuro_ophthalmology_questions.json
+  - ./results/ophthalmology/duplicate_questions.json
+  - ./results/ophthalmology/out_of_scope_questions.json
+  - ./results/ophthalmology/picture_in_words_mcq.json
+  - ./results/ophthalmology/item_quality_exclusions_mcq.json
+  # PubMed case-report lists (read in full 2026-10-12), for the hand-picked PMC cases
+  - ./results/ophthalmology/pubmed_neuro_ophthalmology_questions.json
+  - ./results/ophthalmology/pubmed_out_of_scope_questions.json
+  - ./results/ophthalmology/pubmed_picture_in_words.json
+  - ./results/ophthalmology/pubmed_item_quality_exclusions.json
+
+allowed_question_types:
+  - diagnosis
+  - treatment
+  - prognosis
+
+allowed_question_structures:
+  - vignette
+
+# Same split as urology MCQ. The pool has 210 / 65 / 6, so prognosis can give at
+# most 6 items in total.
+question_type_ratios:
+  diagnosis: 0.75
+  treatment: 0.2
+  prognosis: 0.05
+
+# Each category's share of the eligible pool (281), as for urology; neuro removed
+# (excluded above). Weights are relative, so the rest need no renormalising.
+category_ratios:
+  cornea_external: 0.203
+  retina_vitreous: 0.157
+  oculoplastics_orbit: 0.117
+  glaucoma: 0.1
+  uveitis_inflammatory: 0.1
+  other: 0.036
+  lens_cataract: 0.036
+  strabismus_pediatric: 0.007
+category_first: false
+category_merge_map: {}
+
+clean_sources: true     # false → skip LLM cleaning and write raw source texts
+
+# --- Figures and tables ---
+# Swap figures/tables for placeholders during cleaning and restore them after, so
+# 05_render_docs.py can embed the real image (resolved by hash under corpus_root).
+# MinerU's <details> transcriptions are dropped when the image resolves; icons
+# under min_figure_px are dropped. The dermatology study ran without this.
+keep_figures: true
+corpus_root: ./Data
+min_figure_px: 100
+# Same cap as gastro (drop sources with more than 9 figures). Not yet checked
+# against the ophthalmology sources -- review the rendered PDFs after step 05.
+max_figures_per_source: 9
+
+# --- Model ---
+provider: fireworks      # together | openai | local
+model: "accounts/fireworks/models/minimax-m3"
+local_base_url: http://localhost:8080/v1   # only used when provider: local
+
+# --- Prompt ---
+cleaning_system_prompt: |
+  You are a medical text editor. You receive raw extracted text from a medical textbook or clinical guideline. The text may contain:
+  - Markdown headers (# Header, ## Subheader, ### Subsubheader)
+  - LaTeX-style expressions ($^{x}$, $_{y}$, $$...$$)
+  - HTML tags (<sup>, </sup>, <sub>, </sub>, <br>, etc.)
+  - Incomplete sentences at the start or end from mid-chunk extraction
+  - Excessive whitespace, line breaks, or repeated blank lines
+  - Reference markers like [1], [2], (Table 5-3), (Fig. 12), footnote numbers
+  - Inline image references: ![caption](path)
+
+  Your task: rewrite the text as clean, readable markdown that a human reader can easily evaluate.
+
+  Rules:
+  - KEEP all markdown headers (## and ###) — they are essential for navigation. If the text has no headers but contains clearly distinct sections, add appropriate ## or ### headers to label them.
+  - KEEP bullet lists (- item) and numbered lists for enumerated content such as symptoms, signs, or treatment steps
+  - KEEP **bold** for key medical terms, drug names, and diagnoses
+  - KEEP figure and table captions (e.g. "Figure 3. ...", "Table 2 ...")
+  - Remove all citation/reference markers ([1], [2], (Table 5-3), (Fig. 12), etc.)
+  - Fix spacing: one blank line between paragraphs, no trailing spaces
+  - Do NOT add new medical information or change existing content
+  - Do NOT add disclaimers, commentary, or preamble — output ONLY the cleaned markdown

@@ -1,0 +1,15 @@
+# Urology ranking arm (pipeline-built diagnosis items). Same settings as
+# answerer_llama4_urology_rag.yaml; base is not re-run.
+# --- Input ---
+rag_mode: true
+retrieved_docs_dir: results/urology/retrieved_docs_ranked_choice_reranked/
+
+# --- Model ---
+model: "bartowski/Meta-Llama-4"
+provider: "local"  # together | openai | local
+local_base_url: "http://localhost:9500/v1"
+
+# --- Output ---
+output_file: "results/urology/results_llama4_urology_ranked_choice.csv"
+verbose: true
+sufficient_only: true

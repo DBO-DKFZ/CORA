@@ -21,7 +21,7 @@
 # config, keep_question_types is left UNSET below -- both question types are
 # answered, since testing the investigation question (not just diagnosis) is
 # the reason the paired-item pipeline exists in the first place.
-input_json: "/home/t252a/data/derma/gastroenterology_pubmed.json"
+input_json: "/home/t252a/data/gastroenterology/gastroenterology_pubmed.json"
 output_dir: "results/gastroenterology/retrieved_docs_pubmed/"
 verbose: true
 

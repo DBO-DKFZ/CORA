@@ -1,0 +1,83 @@
+# PubMed case-report paired-items pipeline for ophthalmology, full prescreened
+# corpus (built up from a 50-case pilot and a 215-case sample, 2026-10-11).
+# Same model and settings as the urology full run
+# (configs/item_generation/pubmed_paired_items_urology.yaml), plus ophthalmology
+# prompt addenda, because the written exam finding is often the diagnosis itself:
+#   - findings written as descriptions, not named signs that settle the diagnosis
+#   - each item labelled diagnosis_basis: pattern vs integrative, so the final
+#     sample can cap pure pattern-recognition cases
+#   - blind pass asks for giveaway_finding (advisory for the pilot)
+#
+#   item_generation/pubmed_cases/run_pipeline.sh --keep-paediatric \
+#       --config configs/item_generation/pubmed_paired_items_ophthalmology.yaml
+#
+# Child cases are KEPT for ophthalmology (project decision 2026-10-10), so the
+# pipeline must be run with --keep-paediatric.
+#
+# Fetch (2026-10-11): 1188 open-access case reports, 2025 onward, 1114 clean after
+# the date audit. Exact query in Data/pubmed_cases/ophthalmology/raw/FETCH_COMMANDS.md.
+#
+# If the addenda change after the pilot, point output_jsonl at a NEW file for the
+# full run -- resume skips any PMCID already in the output, so old-prompt rows
+# would otherwise be kept as if made with the new prompt.
+
+# --- I/O ---
+raw_jsonl: Data/pubmed_cases/ophthalmology/raw/case_reports_2025_2026.jsonl
+dateaudit_jsonl: Data/pubmed_cases/ophthalmology/raw/dateaudit_2025_2026.jsonl
+input_jsonl: Data/pubmed_cases/ophthalmology/intermediate/singlecase_2025_2026.jsonl
+# Started as a copy of paired_items_pilot.jsonl (kept as the pilot snapshot).
+output_jsonl: Data/pubmed_cases/ophthalmology/generated/paired_items.jsonl
+
+# --- Domain ---
+specialty: ophthalmology
+in_scope_disciplines:
+  - ophthalmology
+
+# No sample_size: process the full prescreened corpus (890 cases). Grown in
+# steps on 2026-10-11: 50-case pilot, then a 215 strided sample, then all.
+# Resume skips every PMCID already in output_jsonl.
+
+body_char_limit: 30000
+
+# --- Models ---
+model: zai-org/GLM-5.3
+provider: together
+generation_temperature: 0.4
+
+# --- Thinking level and token limits (from 2026-10-11 ~15:30) ---
+# GLM-5.3 on Together started thinking ~20-35k tokens per generation call (vs a
+# few k on 2026-10-05, when the uro run cost $12); today's ophtho runs cost $30
+# for ~250 cases. A token cap alone cut 4/4 test calls off mid-thought (paid,
+# no item). "low" reasoning restores the Oct 5 behaviour: 1-2k tokens, ~10 s.
+# Rows made before this change ran at the provider default (long) thinking and
+# lack the gen_reasoning_effort key. Chosen by the user: low for the checks too,
+# accepting noisier checks (on 10 pilot items low checks flipped 4 of 7 keep
+# decisions vs default thinking) in exchange for ~Oct 5 cost.
+generation_reasoning_effort: low
+verifier_reasoning_effort: low
+# Enforced caps (a call that hits one is recorded as a drop, never retried).
+# Low-thinking calls used at most ~2.1k (generation) and ~250 (checks).
+generation_max_tokens: 8000
+verifier_max_tokens: 4000
+blind_max_tokens: 4000
+
+# --- Ophthalmology prompt addenda ---
+generator_addendum: |
+  OPHTHALMOLOGY-SPECIFIC RULES:
+    - Patients of any age are acceptable. Keep distractors plausible for the patient's age.
+    - Write the eye examination from segment A (visual acuity, intraocular pressure, pupils, slit-lamp, fundoscopy, and any OCT, visual field or other imaging already done in segment A) the way an ophthalmologist documents it in a clinical note: location, laterality, colour, shape, size, distribution, activity.
+    - Do NOT use a named sign, eponym or label that on its own settles the keyed diagnosis or a distractor (e.g. "Kayser-Fleischer ring", "Dalen-Fuchs nodules", "bone-spicule pigmentation"). Describe what is seen instead.
+    - Keep the clues that need reasoning: history, medications and exposures, systemic findings, labs, and the course over time.
+    - requires_image: a finding that the case text describes in words counts as text. Set requires_image true only when the deciding finding is shown in a figure and the text does not describe it.
+    - Add one extra top-level field to the JSON output: "diagnosis_basis". Set it to "pattern" if the keyed diagnosis follows mainly from recognising how an eye finding in the vignette looks, or "integrative" if reaching it needs history, systemic findings, exposures, labs or the course over time together with the eye findings.
+
+verifier_addendum: |
+  OPHTHALMOLOGY NOTES:
+    - Eye examination and imaging findings (slit-lamp, fundoscopy, OCT, angiography, visual fields) that the vignette describes in words count as text: set answerable_without_image true for them. Set it false only when the key depends on a figure whose content the vignette does not describe.
+    - For owning_discipline, conditions of the eyelids, lacrimal system and orbit, and tumours arising in the eye or orbit, belong to ophthalmology.
+
+check_giveaway_finding: true
+giveaway_finding_gates: false
+
+max_workers: 8
+verbose: true
