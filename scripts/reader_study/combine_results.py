@@ -98,6 +98,7 @@ YEARS_COLUMNS = {
     "general practitioner": "gp_years",
     "gastroenterologist": "gastro_years",
     "urologist": "uro_years",
+    "ophthalmologist": "ophtho_years",
 }
 
 # Physicians reporting one of these roles are outside the study's target
