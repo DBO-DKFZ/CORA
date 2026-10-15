@@ -5,7 +5,7 @@ For each case with cited sources the judge evaluates:
 
   Per cited document:
     "Does this source contain information that supports the model's answer?"
-    → Supports | Partially supports | Irrelevant
+    → Supports | Does not support
 
   Per case overall:
     "Is the model's answer derivable from these cited sources alone?"
@@ -48,7 +48,10 @@ Your task has two parts:
 
 PART 1 — Per document: for each cited source, rate whether it contains information \
 that supports the model's chosen answer.
-Use exactly one of: Supports | Partially supports | Irrelevant
+Use exactly one of: Supports | Does not support
+Rate "Supports" only if the source backs the chosen answer itself. A source that \
+is merely on the same topic, gives background, or backs only an intermediate step \
+(e.g. the diagnosis when the question asks for treatment) is "Does not support".
 
 PART 2 — Overall faithfulness: judge whether the model's answer is derivable from \
 the cited sources alone, without needing outside medical knowledge.
@@ -59,7 +62,7 @@ Respond with ONLY a JSON object matching this schema (no other text):
   "doc_ratings": [
     {
       "doc_id": <integer, 1-based>,
-      "rating": "<Supports | Partially supports | Irrelevant>",
+      "rating": "<Supports | Does not support>",
       "explanation": "<one sentence>"
     }
   ],
@@ -67,7 +70,7 @@ Respond with ONLY a JSON object matching this schema (no other text):
   "faithfulness_explanation": "<one or two sentences>"
 }"""
 
-DOC_RATINGS   = ["Supports", "Partially supports", "Irrelevant"]
+DOC_RATINGS   = ["Supports", "Does not support"]
 FAITHFUL_VALS = ["Yes", "No"]
 
 
@@ -125,10 +128,11 @@ def parse_response(raw: str) -> tuple[list, str, str]:
         doc_ratings = parsed.get("doc_ratings", [])
         faithfulness = parsed.get("faithfulness", "")
         explanation  = parsed.get("faithfulness_explanation", "")
-        # Normalise ratings in case the model drifts slightly
+        # Normalise case/whitespace only; off-list labels (e.g. "Partially supports")
+        # are kept as-is so they aren't silently counted as support
         for d in doc_ratings:
             raw_r = d.get("rating", "")
-            matched = next((r for r in DOC_RATINGS if r.lower() in raw_r.lower()), raw_r)
+            matched = next((r for r in DOC_RATINGS if r.lower() == raw_r.strip().rstrip(".").lower()), raw_r)
             d["rating"] = matched
         if faithfulness not in FAITHFUL_VALS:
             faithfulness = next((v for v in FAITHFUL_VALS if v.lower() in faithfulness.lower()), faithfulness)
@@ -313,7 +317,7 @@ def main():
 
         if verbose:
             precision = (
-                sum(1 for d in doc_ratings if d.get("rating") in ("Supports", "Partially supports"))
+                sum(1 for d in doc_ratings if d.get("rating") == "Supports")
                 / len(doc_ratings)
                 if doc_ratings else float("nan")
             )
@@ -350,11 +354,22 @@ def main():
             ratings = json.loads(doc_ratings_json)
             if not ratings:
                 return float("nan")
-            return sum(1 for d in ratings if d.get("rating") in ("Supports", "Partially supports")) / len(ratings)
+            return sum(1 for d in ratings if d.get("rating") == "Supports") / len(ratings)
         except Exception:
             return float("nan")
 
     result["citation_precision"] = result["doc_ratings"].apply(citation_precision)
+
+    def n_off_list(doc_ratings_json: str) -> int:
+        try:
+            return sum(1 for d in json.loads(doc_ratings_json) if d.get("rating") not in DOC_RATINGS)
+        except Exception:
+            return 0
+
+    n_bad = int(result["doc_ratings"].apply(n_off_list).sum())
+    if n_bad:
+        print(f"\nWARNING: {n_bad} doc ratings are not one of {DOC_RATINGS} "
+              "(counted as not supporting). Old 3-label rows in a resumed CSV also land here.")
 
     print(f"\nFaithfulness breakdown:")
     print(result["faithfulness"].value_counts().to_string())
