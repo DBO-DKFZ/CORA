@@ -232,11 +232,8 @@ results/*
 !results/dermatology/question_categories_cleaned.csv
 !results/dermatology/question_categories_pubmed_cleaned.csv
 fairness
-reader_studies/*/manifests*/
-reader_studies/*/materials*/
-reader_studies/*/backups/
-reader_studies/*/mcq/
-reader_studies/*/ranking/
+reader_studies/*
+reminders
 pubmed_derma
 pubmed_gastro
 plots
@@ -244,8 +241,7 @@ plots
 guideline_adherence
 gp_recruitment/
 recruitmentresults/*.csv
-study_demo
-study_demo_highlight
+
 
 # demo/ ships with the repo (reviewer demo); the rebuildable index and the live
 # pipeline output are ignored — demo/outputs_reference/ (tracked) holds our run's
