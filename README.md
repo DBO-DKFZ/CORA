@@ -142,7 +142,7 @@ to use, in the shell or in a `.env` file at the repository root:
 
 ```bash
 export OPENAI_API_KEY=...      # GPT-5 family; used by the demo
-export TOGETHER_API_KEY=...    # Qwen, Llama, DeepSeek, Mistral, MiniMax
+export TOGETHER_API_KEY=...    # retrieval agent (Qwen3-235B) and Together-hosted open-weight models
 export ANTHROPIC_API_KEY=...   # Claude answerer (Opus 4.6), LLM judge, annotation scripts
 export FIREWORKS_API_KEY=...
 export NCBI_API_KEY=...        # PubMed/PMC corpus building only
@@ -431,8 +431,8 @@ be shipped:
 |---|---|---|
 | Reader-study statistics, all specialties and arms | **Yes**: no key, no GPU | [Quick check](#quick-check-reader-study-numbers) |
 | Fig. 3 and most reader-study Extended Data figures | **Yes**: no key, no GPU | [Reader-study figures](#reader-study-figures) |
-| Benchmark accuracy, base vs. RAG (all specialties, all committed models) | **Yes**: from the committed result CSVs | [Benchmark results](#benchmark-results) |
-| Biomni / DeepEvidence head-to-head | Not yet: needs two Llama 4 CSVs that are not in the repo | [Agent head-to-head](#agent-head-to-head) |
+| Benchmark accuracy, base vs. RAG (all specialties, the manuscript's five models) | **Yes**: from the committed result CSVs | [Benchmark results](#benchmark-results) |
+| Biomni / DeepEvidence head-to-head | **Yes**: from the committed result CSVs | [Agent head-to-head](#agent-head-to-head) |
 | Retrieval itself (agentic search, reranking) | No: the retrieval corpora cannot be redistributed | [Re-running the pipeline](#re-running-the-pipeline) |
 
 ### Reader-study data
@@ -500,15 +500,18 @@ Ranking-arm and Fig. 1 plots are scripts, run from the repository root:
 
 ### Benchmark results
 
-Per-question answers are committed for every model and condition below, so
-benchmark accuracy reproduces **with no API key and no cost** by reading the CSVs.
+The manuscript compares **five models** on the dermatology benchmarks: GPT-5,
+Llama 4, Mistral Large 2, Qwen 2.5 and Gemma 3; Llama 4 is also run on the other
+three specialties. Per-question answers are committed for every model and condition
+below, so benchmark accuracy reproduces **with no API key and no cost** by reading
+the CSVs.
 Each row holds the question, options, correct choice, the model's answer and cited
 sources, retrieval metadata, and, for RAG runs, the retrieved passages.
 
 | Specialty | Models | Files |
 |---|---|---|
 | Dermatology | GPT-5, Llama 4, Mistral Large 2, Qwen 2.5, Gemma 3 | `results/dermatology/<model>/results_<model>_{medqa,pubmed}_{base,rag}.csv` (MedQA and PubMed case-report vignettes, without / with retrieval; `_cleaned` = answer letter extracted by [clean_llm_outputs.py](clean_llm_outputs.py)) |
-| Dermatology, post-cutoff | GPT-5.4, Claude Opus 4.6 | `results/dermatology/{gpt54,opus46}/results_*_pubmed_{base,rag}.csv`: case-report questions first published after each model's knowledge cutoff (dates per question in `results/dermatology/gpt54/dermcaseqa_dates.csv`) |
+| Dermatology, post-cutoff check | GPT-5.4, Claude Opus 4.6 | `results/dermatology/{gpt54,opus46}/results_*_pubmed_{base,rag}.csv`: case-report questions first published after each model's knowledge cutoff (dates per question in `results/dermatology/gpt54/dermcaseqa_dates.csv`) |
 | Urology, gastroenterology, ophthalmology | Llama 4 | `results/<specialty>/results_llama4_<specialty>_*.csv`: `base` / `rag` (MedQA, without / with retrieval), `ranked_choice` (MedQA ranking-arm items, with retrieval), `pubmed_base` / `pubmed_ranked_choice` (case-report items, without / with retrieval) |
 
 Analyses: [notebooks/llm_accuracy.ipynb](notebooks/llm_accuracy.ipynb) (dermatology,
@@ -519,16 +522,30 @@ Incorrect).
 
 ### Agent head-to-head
 
-Biomni and DeepEvidence answered the DermCaseQA case-report questions with the same
-Llama 4 Scout backbone and judge as CORA. Their judged answers are in
-`results/dermatology/{biomni_full,deepevidence_full}/` (questions with sufficient
-retrieval) and `…_full_nonsufficient/` (the remaining questions); per-question
-agent logs are not shipped. [scripts/biomni/compare_all.py](scripts/biomni/compare_all.py)
-and [scripts/deepevidence/compare_all.py](scripts/deepevidence/compare_all.py)
-compute the comparison; both also read
-`results/dermatology/llama4/results_llama4_pubmed_{base,rag}_nonsufficient.csv`
-(Llama 4 alone and CORA on the non-sufficient questions), which are not in the repo,
-so they do not run from a fresh clone.
+Biomni and DeepEvidence answered all 998 DermCaseQA case-report questions with the
+same Llama 4 Scout backbone and Claude Sonnet 4.6 judge as CORA. The comparison is
+reported on the 437 questions where CORA's retrieval was judged sufficient, the 561
+where it was not, and all 998. The judged answers ship with the repo
+(per-question agent logs do not):
+
+| Files | Contents |
+|---|---|
+| `results/dermatology/{biomni_full,deepevidence_full}/results_*_llama4_pubmed.csv` | Biomni / DeepEvidence, sufficient set |
+| `results/dermatology/{biomni_full,deepevidence_full}_nonsufficient/results_*_llama4_pubmed.csv` | Biomni / DeepEvidence, non-sufficient set |
+| `results/dermatology/llama4/results_llama4_pubmed_{base,rag}.csv` | Llama 4 alone and CORA, sufficient set |
+| `results/dermatology/llama4/results_llama4_pubmed_{base,rag}_nonsufficient.csv` | Llama 4 alone and CORA, non-sufficient set |
+
+Reproduce the numbers from the repository root (strict = "Correct" only, as in the
+paper; a lenient column also counts "Partially correct"):
+
+```bash
+python scripts/biomni/compare_all.py         # Biomni vs CORA vs Llama 4 alone
+python scripts/deepevidence/compare_all.py   # adds DeepEvidence
+```
+
+Accuracy with 95 % CIs per set and system, and paired differences with exact McNemar
+tests, are printed. The figure is drawn by
+[notebooks/ed_llm_accuracy_specialties.ipynb](notebooks/ed_llm_accuracy_specialties.ipynb).
 
 Re-running the agents needs a separate checkout of each:
 [run_biomni_pilot.py](scripts/biomni/run_biomni_pilot.py) expects Biomni and its

@@ -234,8 +234,8 @@ results/dermatology/*
 !results/dermatology/qwen2.5
 !results/dermatology/question_categories_cleaned.csv
 !results/dermatology/question_categories_pubmed_cleaned.csv
-# llama4 non-sufficient runs: not released (medqa_rag file > GitHub's 100 MB limit)
-results/dermatology/llama4/*_nonsufficient.csv
+# over GitHub's 100 MB limit; not needed by any released analysis
+results/dermatology/llama4/results_llama4_medqa_rag_nonsufficient.csv
 # 2026 models (post-cutoff subsets) and agent head-to-heads: result CSVs only
 !results/dermatology/gpt54/
 results/dermatology/gpt54/*
