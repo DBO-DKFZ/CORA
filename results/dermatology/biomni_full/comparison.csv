@@ -1,0 +1,4 @@
+system,n,strict_%,lenient_%,partial_n
+Llama 4 alone,437,51.3,84.4,145
+CORA (Llama 4),437,62.2,89.0,117
+Biomni (Llama 4),437,52.6,83.3,134

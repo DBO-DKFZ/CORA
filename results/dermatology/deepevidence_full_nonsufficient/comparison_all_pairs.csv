@@ -1,0 +1,17 @@
+set,comparison,diff_pp,ci_lo,ci_hi,only_first,only_second,p_exact_mcnemar
+sufficient,CORA vs DeepEvidence,18.5,13.7,23.3,103,22,1.004873475446779e-13
+sufficient,DeepEvidence vs Llama 4 alone,-7.6,-11.9,-3.2,33,66,0.0011852314254676957
+sufficient,DeepEvidence vs Biomni,-8.9,-13.5,-4.3,34,73,0.00020637467419230582
+sufficient,CORA vs Biomni,9.6,5.3,14.0,70,28,2.6402449757572137e-05
+sufficient,CORA vs Llama 4 alone,11.0,6.6,15.3,71,23,7.25436661612308e-07
+not sufficient,CORA vs DeepEvidence,5.7,1.8,10.0,87,55,0.00904324671420593
+not sufficient,DeepEvidence vs Llama 4 alone,-8.0,-11.9,-4.1,42,87,9.206613802682571e-05
+not sufficient,DeepEvidence vs Biomni,-4.1,-7.5,-0.7,38,61,0.026525106848394424
+not sufficient,CORA vs Biomni,1.6,-2.5,5.7,73,64,0.4944424524331343
+not sufficient,CORA vs Llama 4 alone,-2.3,-6.4,2.0,65,78,0.31562489744334127
+all,CORA vs DeepEvidence,11.3,8.2,14.4,190,77,3.41416626887853e-12
+all,DeepEvidence vs Llama 4 alone,-7.8,-10.8,-5.0,75,153,2.631469292986143e-07
+all,DeepEvidence vs Biomni,-6.2,-9.0,-3.5,72,134,1.865742925521894e-05
+all,CORA vs Biomni,5.1,2.1,8.0,143,92,0.0010642277828012093
+all,CORA vs Llama 4 alone,3.5,0.4,6.5,136,101,0.026996511573652758
+all,"CORA, fallback vs DeepEvidence",12.6,9.6,15.8,190,64,1.1059720880960743e-15

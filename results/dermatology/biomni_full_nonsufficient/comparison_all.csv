@@ -1,0 +1,11 @@
+set,system,n,correct,strict_%,ci_lo,ci_hi,lenient_%
+sufficient,Llama 4 alone,437,224,51.3,46.5,55.8,84.4
+sufficient,CORA,437,272,62.2,57.7,66.8,89.0
+sufficient,Biomni,437,230,52.6,47.8,57.4,83.3
+not sufficient,Llama 4 alone,561,184,32.8,29.1,36.7,70.6
+not sufficient,CORA,561,171,30.5,26.7,34.2,70.4
+not sufficient,Biomni,561,162,28.9,25.1,32.6,67.2
+all,Llama 4 alone,998,408,40.9,37.9,44.0,76.7
+all,CORA,998,443,44.4,41.3,47.5,78.6
+all,Biomni,998,392,39.3,36.2,42.3,74.2
+all,"CORA, fallback",998,456,45.7,42.7,48.9,78.7

@@ -1,0 +1,11 @@
+set,comparison,diff_pp,ci_lo,ci_hi,only_first,only_second,p_exact_mcnemar
+sufficient,CORA vs Biomni,9.6,5.3,14.0,70,28,2.6402449757572137e-05
+sufficient,Biomni vs Llama 4 alone,1.4,-2.3,5.0,37,31,0.5446122234192592
+sufficient,CORA vs Llama 4 alone,11.0,6.6,15.3,71,23,7.25436661612308e-07
+not sufficient,CORA vs Biomni,1.6,-2.5,5.7,73,64,0.4944424524331343
+not sufficient,Biomni vs Llama 4 alone,-3.9,-7.7,-0.4,46,68,0.048724686398681986
+not sufficient,CORA vs Llama 4 alone,-2.3,-6.4,2.0,65,78,0.31562489744334127
+all,CORA vs Biomni,5.1,2.1,8.0,143,92,0.0010642277828012093
+all,Biomni vs Llama 4 alone,-1.6,-4.3,1.0,83,99,0.26614202924299535
+all,CORA vs Llama 4 alone,3.5,0.4,6.5,136,101,0.026996511573652758
+all,"CORA, fallback vs Biomni",6.4,3.6,9.3,138,74,1.312528968412216e-05
