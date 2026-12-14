@@ -510,11 +510,11 @@ These need files that are not in the repo and do not run from a fresh clone:
 [scripts/reader_study/llm_citation_judge.py](scripts/reader_study/llm_citation_judge.py)),
 and [question_type_distribution](notebooks/question_type_distribution.ipynb) and
 [dermatology_radial_tree](notebooks/dermatology_radial_tree.ipynb) (question
-metadata and retrieved documents).
+metadata and retrieved documents; its sunburst cell writes Fig. 1c,
+`plots/final/fig1c_reader_study_items_sunburst.png`).
 
-Ranking-arm and Fig. 1 plots are scripts, run from the repository root:
+Ranking-arm and Fig. 1d plots are scripts, run from the repository root:
 [plot_ranking_reliance.py](scripts/reader_study/plot_ranking_reliance.py),
-[plot_fig1c_item_sunburst.py](scripts/reader_study/plot_fig1c_item_sunburst.py),
 [plot_fig1d_question_types.py](scripts/reader_study/plot_fig1d_question_types.py).
 
 ### Benchmark results
