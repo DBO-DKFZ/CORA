@@ -1,7 +1,8 @@
 # CORA
 
-An agentic retrieval-augmented generation (RAG) pipeline for dermatology question
-answering, evaluated against physicians in a reader study.
+An agentic retrieval-augmented generation (RAG) pipeline for clinical question
+answering, evaluated against physicians in reader studies in four specialties:
+**dermatology, urology, gastroenterology and ophthalmology**.
 
 The pipeline has five stages, each a standalone script driven by a YAML config:
 
@@ -9,10 +10,20 @@ The pipeline has five stages, each a standalone script driven by a YAML config:
 corpus → ChromaDB index → agentic retrieval → cross-encoder rerank → answer generation → LLM judge
 ```
 
-This README is written so a reviewer can install the code, run a self-contained demo
-that needs none of the licensed study data, and then reproduce the manuscript's
-quantitative results. Sections 1–4 follow the Nature Research code submission
-checklist.
+The reader studies have two arms:
+
+- **MCQ arm** (all four specialties): the physician answers a multiple-choice
+  question, sees CORA's answer and its cited sources, rates whether each source
+  supports the answer, and answers again.
+- **Ranking arm** (urology, gastroenterology, ophthalmology): the physician ranks
+  the differential diagnoses before and after seeing CORA's answer, then picks the
+  next investigation.
+
+This README is written so a reviewer can check the reader-study numbers in seconds,
+regenerate the reader-study figures, install the code, run a self-contained demo
+that needs none of the licensed study data, and see which of the manuscript's
+results can be reproduced from the files in this repository. Sections 1–4 follow
+the Nature Research code submission checklist.
 
 **Contents**
 
@@ -21,6 +32,7 @@ checklist.
 - [2. Installation guide](#2-installation-guide)
 - [3. Demo](#3-demo)
 - [4. Instructions for use](#4-instructions-for-use)
+- [Reproducing the manuscript results](#reproducing-the-manuscript-results)
 - [Repository layout](#repository-layout)
 - [Data availability](#data-availability)
 
@@ -28,31 +40,54 @@ checklist.
 
 ## Quick check: reader-study numbers
 
-The fastest way to verify the manuscript's headline results — **no GPU, no LLM API
-key, no data download, under a minute total.** The de-identified reader-study data
-ships with the repo (`results/dermatology/reader_study/{responses,source_ratings}.csv`), and the
-analysis script only needs five common Python packages, not the full pipeline
-environment:
+The fastest way to verify the reader-study results: **no GPU, no LLM API key, no
+data download, a few seconds per run.** The de-identified reader-study data for all
+four specialties ships with the repo (see [Reader-study data](#reader-study-data)),
+and the analysis script needs only five common Python packages, not the full
+pipeline environment:
 
 ```bash
 git clone https://github.com/DBO-DKFZ/CORA cora && cd cora
 pip install pandas numpy scipy scikit-learn statsmodels
+
+# All four MCQ arms pooled (the cohort of Fig. 3)
+python scripts/reader_study_analysis.py --domain derma uro gastro ophtho --arm mcq
+
+# One specialty on its own (dermatology is the default when --domain is omitted)
 python scripts/reader_study_analysis.py
+python scripts/reader_study_analysis.py --domain urology --arm mcq
+
+# Ranking arm, three specialties pooled
+python scripts/reader_study_analysis.py --domain uro gastro ophtho --arm ranking
 ```
 
-This prints every reader-study statistic reported in the manuscript, in order:
+`--domain` takes one or more specialties (`dermatology`, `urology`,
+`gastroenterology`, `ophthalmology`, or `derma` / `uro` / `gastro` / `ophtho`);
+two or more are pooled. `--arm` picks `mcq` or `ranking` (dermatology has only the
+MCQ arm). The header of each run lists the input files and the cohort size; with
+the shipped data:
 
-- the primary result — accuracy improvement, unaided vs. LLM-assisted (Wilcoxon
+| Run | Physicians | Physician–question pairs |
+|---|---|---|
+| Dermatology MCQ (default) | 46 | 736 |
+| Four MCQ arms pooled | 84 | 1344 |
+| Ranking arm, three specialties pooled | 26 | 260 |
+
+Each run prints, in order:
+
+- the primary result: accuracy improvement, unaided vs. LLM-assisted (Wilcoxon
   signed-rank)
-- descriptive change rates and citation metrics
-- inter-rater agreement
-- RAIR / RSR, overall and stratified by citation support
-- the secondary hypotheses (A/B/C)
+- beneficial and harmful change rates, citation precision and support rate
+- RAIR / RSR (appropriate reliance), overall and by citation support
+- for the ranking arm: MRR and rank-based reliance
+- inter-rater agreement on citation support
+- the preregistered hypotheses A/B/C (citation support → correctness)
 
-Everything below this section — system requirements, full install, the pipeline
-demo, and re-running the RAG pipeline itself — is for reviewers who additionally
-want to exercise the retrieval/answering pipeline, not just check the reader-study
-numbers.
+Bootstrap CIs use 10,000 resamples with a fixed seed (`--bootstrap_n`, `--seed`).
+
+Everything below the next section break covers the full pipeline environment, the
+pipeline demo, and re-running the retrieval/answering stages; it is only needed to
+go beyond the reader-study numbers.
 
 ---
 
@@ -108,7 +143,7 @@ to use, in the shell or in a `.env` file at the repository root:
 ```bash
 export OPENAI_API_KEY=...      # GPT-5 family; used by the demo
 export TOGETHER_API_KEY=...    # Qwen, Llama, DeepSeek, Mistral, MiniMax
-export ANTHROPIC_API_KEY=...   # LLM judge and question-annotation scripts
+export ANTHROPIC_API_KEY=...   # Claude answerer (Opus 4.6), LLM judge, annotation scripts
 export FIREWORKS_API_KEY=...
 export NCBI_API_KEY=...        # PubMed/PMC corpus building only
 ```
@@ -376,96 +411,188 @@ are distributed via figshare — see [Data availability](#data-availability).
 | `agent_model`, `provider`, `max_iterations`, `confidence_threshold`, `enable_query_decomposition`, `enable_self_critique` | retrieval | the agent loop; `max_iterations: 1` with both flags off approximates naive RAG |
 | `reranker_model`, `top_k`, `sufficient_only` | rerank | cross-encoder and how many passages survive |
 | `rag_mode`, `open_ended`, `retrieved_docs_dir`, `model`, `provider`, `sufficient_only` | answerer | `rag_mode: false` is the no-retrieval baseline; `open_ended: true` withholds the options |
+| `question_ids_file` | answerer | optional list of question ids to answer (one per line), e.g. the post-cutoff subsets |
 | `input_csv`, `model`, `provider`, `include_question` | judge | grades free-text answers as Correct / Partially correct / Incorrect |
 
-`provider` is `openai`, `together`, `anthropic` (judge only), or `local`; with
-`local`, point `local_base_url` at any OpenAI-compatible server. Every stage
+Supported `provider` values: `openai`, `together`, `fireworks` and `local` for
+retrieval and answering; `anthropic` additionally for answering and the answer
+judge. With `local`, point `local_base_url` at any OpenAI-compatible server. Every stage
 checkpoints and resumes — re-running skips questions that already have output — so
 interrupted runs are safe to restart.
 
-### Reproducing the manuscript results
+---
 
-**Reader-study numbers.** Covered above in [Quick check: reader-study
-numbers](#quick-check-reader-study-numbers) — `python
-scripts/reader_study_analysis.py`, no download, no API key, no GPU. See that
-section first if this is what you're after. `--responses`/`--source_ratings`
-point the script at a different CSV pair (e.g. a downloaded figshare copy);
-`--llm_judge_csv` and `--alt_responses_csv`/`--alt_source_ratings_csv` add the
-optional LLM-judge validation and agentic-vs-simple-RAG comparison when those
-files are available.
+## Reproducing the manuscript results
 
-**Benchmark (MedQA / PubMed-vignette) accuracy and everything downstream of it.**
-The retrieval corpora (`Data/`) cannot be redistributed (see
-[below](#data-availability)), so the retrieval stage cannot be re-run verbatim.
-The result CSVs for five of the eight models (`gpt5`, `llama4`, `mistrallarge2`,
-`qwen2.5`, `gemma3`) are committed in [results/](results/), so the
-benchmark-accuracy analysis reproduces **with no API key and no cost** by reading
-those CSVs directly — this is the recommended path for verifying the reported
-numbers. `gpt5mini`, `deepseekv3.1`, and `minimax2.7` are not committed, so their
-numbers aren't independently reproducible from this repo alone.
+What can be reproduced from this repository alone, and what needs data that cannot
+be shipped:
 
-Re-running any stage from scratch instead — e.g. to sanity-check the pipeline
-itself rather than just the numbers — requires the reviewer's own API key(s) for
-whichever provider(s) the chosen model(s) use (see [API access](#api-access));
-no keys are shipped with the repo, and we haven't computed a dollar estimate for
-a full re-run (per-token pricing varies by provider and changes over time, and
-scales with however many of the 8 models × 2 benchmarks × 2–3 conditions you
-choose to re-run — one LLM call per question per stage, so the row count of the
-corresponding CSV in [results/](results/) is a lower bound on calls for that
-model/benchmark/condition). `provider: local` (self-hosted vLLM/TGI) avoids API
-cost entirely but needs a GPU. To re-run, first download the question sets from
-figshare (see [Data availability](#data-availability)) and place them under
-`data/derma/`, which is where the configs in `configs/` expect them:
+| Result | From this repo? | How |
+|---|---|---|
+| Reader-study statistics, all specialties and arms | **Yes**: no key, no GPU | [Quick check](#quick-check-reader-study-numbers) |
+| Fig. 3 and most reader-study Extended Data figures | **Yes**: no key, no GPU | [Reader-study figures](#reader-study-figures) |
+| Benchmark accuracy, base vs. RAG (all specialties, all committed models) | **Yes**: from the committed result CSVs | [Benchmark results](#benchmark-results) |
+| Biomni / DeepEvidence head-to-head | Not yet: needs two Llama 4 CSVs that are not in the repo | [Agent head-to-head](#agent-head-to-head) |
+| Retrieval itself (agentic search, reranking) | No: the retrieval corpora cannot be redistributed | [Re-running the pipeline](#re-running-the-pipeline) |
+
+### Reader-study data
+
+The two files every reader-study result is computed from ship with the repo for
+each specialty and arm. Answers have one row per physician × case; citation ratings
+have one row per physician × source CORA cited.
+
+| Specialty / arm | Answers | Citation ratings |
+|---|---|---|
+| Dermatology (MCQ) | `results/dermatology/reader_study/responses.csv` | `results/dermatology/reader_study/source_ratings.csv` |
+| Urology, gastroenterology, ophthalmology: MCQ | `results/<specialty>/reader_study/mcq/<specialty>_mcq_responses.csv` | `results/<specialty>/reader_study/mcq/<specialty>_mcq_source_ratings.csv` |
+| Urology, gastroenterology, ophthalmology: ranking | `results/<specialty>/reader_study/ranking/<specialty>_ranking_responses.csv` | `results/<specialty>/reader_study/ranking/<specialty>_ranking_source_ratings.csv` |
+
+Physicians are identified only by a pseudonymous id (`pid`) with their role and
+years of experience. The files were built from the per-group survey exports by
+[scripts/reader_study/combine_results.py](scripts/reader_study/combine_results.py);
+the raw exports are not shipped.
+
+### Reader-study figures
+
+The figure notebooks need `matplotlib` and Jupyter on top of the Quick-check
+packages. Run [notebooks/fig3_0_data.ipynb](notebooks/fig3_0_data.ipynb) first: it
+pools the four MCQ answer files into
+`results/reader_study_pooled/pooled_mcq_all4_responses.csv`, which the other
+notebooks read.
 
 ```bash
-mkdir -p data/derma   # then copy medqa_derma_final.json, pubmed_vignettes_medqa.json, … here
+pip install matplotlib jupyter
+cd notebooks
+jupyter nbconvert --to notebook --execute --inplace fig3_0_data.ipynb
+jupyter nbconvert --to notebook --execute --inplace fig3_a_accuracy.ipynb   # … and so on
 ```
 
-Full pipeline, per benchmark (`medqa` = curated exam-style questions, `pubmed` =
-case-report vignettes):
+Plots are written to `plots/` (created on first run), stats tables to
+`results/reader_study_pooled/`. These notebooks run from a fresh clone:
+
+| Figure | Notebook |
+|---|---|
+| Fig. 3a–e: accuracy, answer changes, citation support vs. correctness, reliance map, RAIR/RSR by citation support | [fig3_a_accuracy](notebooks/fig3_a_accuracy.ipynb), [fig3_b_change_contingency](notebooks/fig3_b_change_contingency.ipynb), [fig3_c_support_correctness](notebooks/fig3_c_support_correctness.ipynb), [fig3_d_reliance_quadrant](notebooks/fig3_d_reliance_quadrant.ipynb), [fig3_e_reliance_support_slope](notebooks/fig3_e_reliance_support_slope.ipynb) |
+| Accuracy by subgroup (unaided vs. assisted vs. LLM alone) | [fig3_dumbbell_subgroups](notebooks/fig3_dumbbell_subgroups.ipynb) |
+| Accuracy by specialty / by experience | [ed_specialty_accuracy](notebooks/ed_specialty_accuracy.ipynb), [ed_experience_accuracy](notebooks/ed_experience_accuracy.ipynb) |
+| RAIR / RSR by citation support, per specialty / question type / experience group | [ed_specialty_support_reliance](notebooks/ed_specialty_support_reliance.ipynb), [ed_question_type_support_slope](notebooks/ed_question_type_support_slope.ipynb), [ed_experience_support_slope](notebooks/ed_experience_support_slope.ipynb) |
+| Reliance after removing low-agreement questions or contested citations | [ed_agreement_support_slope](notebooks/ed_agreement_support_slope.ipynb) |
+| Citation-list length, perceived support and RSR | [ed_citation_count_support](notebooks/ed_citation_count_support.ipynb) |
+| LLM gain by disease category | [ed_disease_category_gain](notebooks/ed_disease_category_gain.ipynb) |
+| Physician agreement on citation support | [ed_fig4_citation_agreement](notebooks/ed_fig4_citation_agreement.ipynb) |
+| Preregistered hypotheses A/B/C (dermatology) | [support_correctness_relationship](notebooks/support_correctness_relationship.ipynb) |
+
+These need files that are not in the repo and do not run from a fresh clone:
+[ed_citation_count_distribution](notebooks/ed_citation_count_distribution.ipynb) and
+[ed_citation_count_distribution_all](notebooks/ed_citation_count_distribution_all.ipynb)
+(retrieved documents), [ed_iteration_sufficiency](notebooks/ed_iteration_sufficiency.ipynb)
+(retrieval records), [ed_fig4e_llm_agreement](notebooks/ed_fig4e_llm_agreement.ipynb)
+(LLM citation-judge ratings from
+[scripts/reader_study/llm_citation_judge.py](scripts/reader_study/llm_citation_judge.py)),
+and [question_type_distribution](notebooks/question_type_distribution.ipynb) and
+[dermatology_radial_tree](notebooks/dermatology_radial_tree.ipynb) (question
+metadata and retrieved documents).
+
+Ranking-arm and Fig. 1 plots are scripts, run from the repository root:
+[plot_ranking_reliance.py](scripts/reader_study/plot_ranking_reliance.py),
+[plot_fig1c_item_sunburst.py](scripts/reader_study/plot_fig1c_item_sunburst.py),
+[plot_fig1d_question_types.py](scripts/reader_study/plot_fig1d_question_types.py).
+
+### Benchmark results
+
+Per-question answers are committed for every model and condition below, so
+benchmark accuracy reproduces **with no API key and no cost** by reading the CSVs.
+Each row holds the question, options, correct choice, the model's answer and cited
+sources, retrieval metadata, and, for RAG runs, the retrieved passages.
+
+| Specialty | Models | Files |
+|---|---|---|
+| Dermatology | GPT-5, Llama 4, Mistral Large 2, Qwen 2.5, Gemma 3 | `results/dermatology/<model>/results_<model>_{medqa,pubmed}_{base,rag}.csv` (MedQA and PubMed case-report vignettes, without / with retrieval; `_cleaned` = answer letter extracted by [clean_llm_outputs.py](clean_llm_outputs.py)) |
+| Dermatology, post-cutoff | GPT-5.4, Claude Opus 4.6 | `results/dermatology/{gpt54,opus46}/results_*_pubmed_{base,rag}.csv`: case-report questions first published after each model's knowledge cutoff (dates per question in `results/dermatology/gpt54/dermcaseqa_dates.csv`) |
+| Urology, gastroenterology, ophthalmology | Llama 4 | `results/<specialty>/results_llama4_<specialty>_*.csv`: `base` / `rag` (MedQA, without / with retrieval), `ranked_choice` (MedQA ranking-arm items, with retrieval), `pubmed_base` / `pubmed_ranked_choice` (case-report items, without / with retrieval) |
+
+Analyses: [notebooks/llm_accuracy.ipynb](notebooks/llm_accuracy.ipynb) (dermatology,
+per model) and [notebooks/ed_llm_accuracy_specialties.ipynb](notebooks/ed_llm_accuracy_specialties.ipynb)
+(Llama 4 baseline vs. CORA by specialty). Free-text answers are graded with
+[run_answer_judge.py](run_answer_judge.py) (Correct / Partially correct /
+Incorrect).
+
+### Agent head-to-head
+
+Biomni and DeepEvidence answered the DermCaseQA case-report questions with the same
+Llama 4 Scout backbone and judge as CORA. Their judged answers are in
+`results/dermatology/{biomni_full,deepevidence_full}/` (questions with sufficient
+retrieval) and `…_full_nonsufficient/` (the remaining questions); per-question
+agent logs are not shipped. [scripts/biomni/compare_all.py](scripts/biomni/compare_all.py)
+and [scripts/deepevidence/compare_all.py](scripts/deepevidence/compare_all.py)
+compute the comparison; both also read
+`results/dermatology/llama4/results_llama4_pubmed_{base,rag}_nonsufficient.csv`
+(Llama 4 alone and CORA on the non-sufficient questions), which are not in the repo,
+so they do not run from a fresh clone.
+
+Re-running the agents needs a separate checkout of each:
+[run_biomni_pilot.py](scripts/biomni/run_biomni_pilot.py) expects Biomni and its
+virtual environment in `$BIOMNI_DIR` (default `~/biomni_pilot`), and
+[run_deepevidence_pilot.py](scripts/deepevidence/run_deepevidence_pilot.py) expects
+the BioDSA repository (commit `1c7f7d1a`) and its environment in
+`$DEEPEVIDENCE_DIR` (default `~/deepevidence_pilot`). Both call a local Llama 4
+Scout server; the leakage guards are described in each runner's docstring.
+
+### Re-running the pipeline
+
+The retrieval corpora (`Data/`) cannot be redistributed (see
+[below](#data-availability)), so the retrieval stage cannot be re-run verbatim.
+Re-running answering or judging on your own retrieval output needs API keys for the
+chosen providers (see [API access](#api-access)), or `provider: local` with a GPU.
+Download the question sets (see [Data availability](#data-availability)) and point
+the configs' `input_json` at them: the dermatology configs expect `data/derma/`,
+while the urology, gastroenterology and ophthalmology configs still contain
+absolute paths from our machine that need editing.
 
 ```bash
 # Index (needs Data/; defaults match the paper)
 python build_index.py
 python ingest_case_reports.py --input <path-to-pmc-case-reports.jsonl> --embed
 
-# Retrieval: agentic (multi-step, gap-driven) or naive single-shot
+# Retrieval: agentic, per specialty and question set
 python run_agentic_retrieval.py        --config configs/retrieval/agentic_retrieval_dermatology.yaml
 python run_agentic_retrieval_pubmed.py --config configs/retrieval/agentic_retrieval_dermatology_pubmed.yaml
-python run_naive_retrieval.py               --config configs/retrieval/naive_retrieval.yaml
+#   … configs/retrieval/agentic_retrieval_{urology,gastroenterology,ophthalmology}*.yaml
 
 # Rerank
 python run_reranker.py --config configs/reranker/reranker_mixedbread.yaml
-python run_reranker.py --config configs/reranker/reranker_naiverag.yaml
+#   … configs/reranker/reranker_mixedbread_<specialty>*.yaml
 
-# Answer — one config per model × condition (base / RAG / naive-RAG), e.g.
+# Answer: one config per model × condition, e.g.
 python run_answerer.py --config configs/answerer/gpt5/answerer_gpt5_pubmed_rag.yaml
 python run_answerer.py --config configs/answerer/gpt5/answerer_gpt5_pubmed_base.yaml
-#   … repeat for configs/answerer/{gpt5mini,qwen2.5,llama4,gemma3,deepseekv3.1,mistrallarge2,minimax2.7}/
+#   … configs/answerer/{gemma3,gpt5,llama4,mistrallarge2,qwen2.5}/ and the
+#     post-cutoff configs configs/answerer/answerer_opus46_*.yaml, configs/answerer/gpt5/answerer_gpt54_*.yaml
 
 # Score
-python run_answer_judge.py       --config configs/judge/answer_judge.yaml        # per results CSV
+python run_answer_judge.py       --config configs/judge/answer_judge.yaml
 python run_faithfulness_judge.py --config configs/judge/faithfulness_judge.yaml
 ```
 
-Analyses and figures, once the result CSVs exist:
+Building the reader-study items and surveys is documented separately:
+[item_generation/README.md](item_generation/README.md) covers question generation
+from PubMed case reports and MedQA, and
+[scripts/reader_study/00_pipeline.py](scripts/reader_study/00_pipeline.py) runs one
+study arm (`configs/reader_study/arms/*.yaml`) through sampling, spell-checking,
+source highlighting, rendering and survey creation, one step at a time.
+
+Other analyses, all of which need the full pipeline output:
 
 | Analysis | Entry point |
 |---|---|
-| Reader-study numbers (accuracy, RAIR/RSR, RAIR/RSR by citation support, inter-rater agreement) | [scripts/reader_study_analysis.py](scripts/reader_study_analysis.py) — see [Quick check](#quick-check-reader-study-numbers) above |
-| Reader-study figures (accuracy, reliance, change flows, agreement) | [notebooks/reader_study_accuracy.ipynb](notebooks/reader_study_accuracy.ipynb), [notebooks/reader_study_reliance.ipynb](notebooks/reader_study_reliance.ipynb), [notebooks/reader_study_change_flows.ipynb](notebooks/reader_study_change_flows.ipynb), [notebooks/rsr_by_citation_support.ipynb](notebooks/rsr_by_citation_support.ipynb) |
-| Benchmark accuracy, base vs RAG, per model | [notebooks/llm_accuracy.ipynb](notebooks/llm_accuracy.ipynb) |
 | Question metadata (disease category, type, structure, quality) | [scripts/categorize_questions.py](scripts/categorize_questions.py), [scripts/label_question_structure.py](scripts/label_question_structure.py), [scripts/flag_question_quality.py](scripts/flag_question_quality.py), [scripts/assign_subcategories.py](scripts/assign_subcategories.py), [scripts/dedup_diseases.py](scripts/dedup_diseases.py) |
-| Question-type and disease-category distributions | [notebooks/question_type_distribution.ipynb](notebooks/question_type_distribution.ipynb), [notebooks/dermatology_radial_tree.ipynb](notebooks/dermatology_radial_tree.ipynb) |
 | Retrieval quality: document relevance and context sufficiency | [scripts/run_relevance_scoring.py](scripts/run_relevance_scoring.py) → [scripts/analyze_doc_relevance.py](scripts/analyze_doc_relevance.py), [scripts/analyze_context_sufficiency.py](scripts/analyze_context_sufficiency.py) |
 | Citation faithfulness | [run_faithfulness_judge.py](run_faithfulness_judge.py) → [analyze_faithfulness.py](analyze_faithfulness.py); counterfactual evidence swaps: [analyze_counterfactual.py](analyze_counterfactual.py) |
-| Citation precision / support vs correctness | [notebooks/citation_precision_support_plots.ipynb](notebooks/citation_precision_support_plots.ipynb), [notebooks/support_correctness_relationship.ipynb](notebooks/support_correctness_relationship.ipynb), [notebooks/citation_agreement_accuracy.ipynb](notebooks/citation_agreement_accuracy.ipynb) |
+| LLM citation judge vs. physicians | [scripts/reader_study/llm_citation_judge.py](scripts/reader_study/llm_citation_judge.py) → [llm_citation_judge_analysis.py](scripts/reader_study/llm_citation_judge_analysis.py) |
+| Ranking-arm work-up (which test readers ordered) | [scripts/reader_study/ranking_workup_coding/](scripts/reader_study/ranking_workup_coding/), [plot_ranking_workup.py](scripts/reader_study/plot_ranking_workup.py) |
+| Case-mix / difficulty sensitivity | [scripts/reader_study/casemix_sensitivity.py](scripts/reader_study/casemix_sensitivity.py) |
 | Error taxonomy of wrong answers | [scripts/classify_error_types.py](scripts/classify_error_types.py) |
 | Skin-tone and sex subgroup analyses | [scripts/classify_skin_tone.py](scripts/classify_skin_tone.py), [scripts/analyze_skin_gender_llm.py](scripts/analyze_skin_gender_llm.py) |
-
-Free-text answers from open-weight models occasionally arrive with commentary around
-the answer; [clean_llm_outputs.py](clean_llm_outputs.py) extracts the selected answer into a
-`*_cleaned.csv` before scoring, and the `_cleaned` files are what the analyses read.
 
 ---
 
@@ -479,19 +606,24 @@ the answer; [clean_llm_outputs.py](clean_llm_outputs.py) extracts the selected a
 | [run_answerer.py](run_answerer.py) | answer generation (base / RAG, MCQ / open-ended) |
 | [run_answer_judge.py](run_answer_judge.py), [run_faithfulness_judge.py](run_faithfulness_judge.py) | LLM judges |
 | [query.py](query.py) | interactive single-question tool over the same pipeline |
-| [configs/](configs/) | YAML configs for every stage and model |
+| [configs/](configs/) | YAML configs: `retrieval/`, `reranker/`, `answerer/<model>/`, `judge/`, `domains/` (per-specialty settings), `item_generation/`, `reader_study/` |
 | [demo/](demo/) | small real corpus/question slice, demo configs, reference outputs |
-| [scripts/](scripts/) | question annotation, retrieval/faithfulness analyses, error typing |
-| [notebooks/](notebooks/) | figure generation |
-| [results/](results/) | model outputs and judge ratings per model and condition |
+| [item_generation/](item_generation/) | reader-study question generation from PubMed case reports and MedQA |
+| [scripts/reader_study/](scripts/reader_study/) | reader-study pipeline (sampling → surveys), result combining, reader-study plots and analyses |
+| [scripts/biomni/](scripts/biomni/), [scripts/deepevidence/](scripts/deepevidence/) | agent head-to-head runners and comparisons |
+| [scripts/](scripts/) | reader-study statistics, question annotation, retrieval/faithfulness analyses, error typing |
+| [notebooks/](notebooks/) | figure generation (`fig3_*`, `ed_*` for Fig. 3 and Extended Data) |
+| [results/](results/) | per-question model outputs and reader-study data, by specialty |
 
 ## Data availability
 
-- **Question sets and de-identified reader-study data:** figshare,
-  https://figshare.com/s/fa2ff8eb45984acfecf6
+- **In this repository:** de-identified reader-study data for all four specialties
+  and per-question model outputs (see
+  [Reproducing the manuscript results](#reproducing-the-manuscript-results)).
+- **Question sets:** figshare, https://figshare.com/s/fa2ff8eb45984acfecf6
 - **Retrieval corpora (`Data/`) are not distributed here.** The EADV guidelines are
-  publicly available from the EADV; the dermatology textbooks are copyrighted and
-  cannot be redistributed. See the data availability statement in the paper.
+  publicly available from the EADV; the textbooks are copyrighted and cannot be
+  redistributed. See the data availability statement in the paper.
 - **Demo data** in [demo/](demo/) is a small real slice of the data above: two public
   EADV guideline documents (`demo/corpus/`, copied from `Data/EADV/Acne/`) and six
   real questions (`demo/questions_demo.json`, copied from `medqa_derma_final.json`).
