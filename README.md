@@ -41,7 +41,9 @@ the Nature Research code submission checklist.
 ## Quick check: reader-study numbers
 
 The fastest way to verify the reader-study results: **no GPU, no LLM API key, no
-data download, a few seconds per run.** The de-identified reader-study data for all
+data download, a few seconds per run.** The manuscript's main reader-study numbers
+come from the **four MCQ arms pooled** (dermatology, urology, gastroenterology,
+ophthalmology), which is the first command below. The de-identified reader-study data for all
 four specialties ships with the repo (see [Reader-study data](#reader-study-data)),
 and the analysis script needs only five common Python packages, not the full
 pipeline environment:
@@ -50,10 +52,10 @@ pipeline environment:
 git clone https://github.com/DBO-DKFZ/CORA cora && cd cora
 pip install pandas numpy scipy scikit-learn statsmodels
 
-# All four MCQ arms pooled (the cohort of Fig. 3)
+# Main manuscript numbers: all four MCQ arms pooled (the cohort of Fig. 3)
 python scripts/reader_study_analysis.py --domain derma uro gastro ophtho --arm mcq
 
-# One specialty on its own (dermatology is the default when --domain is omitted)
+# Per specialty (dermatology is the default when --domain is omitted)
 python scripts/reader_study_analysis.py
 python scripts/reader_study_analysis.py --domain urology --arm mcq
 
@@ -72,6 +74,23 @@ the shipped data:
 | Dermatology MCQ (default) | 46 | 736 |
 | Four MCQ arms pooled | 84 | 1344 |
 | Ranking arm, three specialties pooled | 26 | 260 |
+
+Key values the pooled MCQ run prints (the run also gives 95 % CIs):
+
+| Result | Value |
+|---|---|
+| Accuracy, unaided → LLM-assisted | 68.2 % → 80.8 % |
+| Mean per-physician improvement | +12.6 points; one-sided Wilcoxon signed-rank p < 0.0001 |
+| CORA alone | 84.7 % |
+| RAIR (adopting correct advice) / RSR (resisting incorrect advice) | 64.3 % / 71.9 % |
+| RSR when no cited source vs. ≥1 cited source was rated supportive | 93.0 % (40/43) vs. 52.2 % (24/46) |
+
+Specialty pooling prefixes physician and question ids with the specialty, so ids
+that repeat across specialties are kept apart, and readers are resampled across the
+whole pool. The per-specialty breakdown is in
+[notebooks/ed_specialty_accuracy.ipynb](notebooks/ed_specialty_accuracy.ipynb),
+and the Fig. 3 notebooks reproduce the same pooled numbers (see
+[Reader-study figures](#reader-study-figures)).
 
 Each run prints, in order:
 
