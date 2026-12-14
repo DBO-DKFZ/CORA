@@ -1,0 +1,13 @@
+# 2026-12-05: the 7 PubMed case reports in the ophthalmology MCQ arm (42 decisions) had no
+# categories, so they were missing from the prevalence analyses. Same model and domain
+# config as categorize_questions_ophthalmology.yaml. Input = those 7 items, copied from
+# medqa_ophthalmology_pubmed_ranked_choice.json.
+input_json: "data/ophthalmology/ophthalmology_mcq_case_reports.json"
+output_csv: "results/ophthalmology/question_categories_case_reports.csv"
+domain_config: "configs/domains/ophthalmology.yaml"
+
+model: "claude-sonnet-4-6"
+provider: "anthropic"
+
+verbose: false
+max_workers: 4

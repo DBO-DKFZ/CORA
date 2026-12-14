@@ -1,0 +1,15 @@
+# Base (no-retrieval) arm for the gastroenterology PubMed case-report pool (ranking arm).
+# Pair of answerer_llama4_gastroenterology_pubmed_ranked_choice.yaml: same questions, same
+# model, but the model sees only the vignette and options. Baseline mode ignores
+# retrieved content and only reads this directory for its question list, so all
+# 276 items are answered (not just the 170 whose retrieval was judged sufficient).
+rag_mode: false
+retrieved_docs_dir: results/gastroenterology/retrieved_docs_pubmed_all/
+
+model: "bartowski/Meta-Llama-4"
+provider: "local"
+local_base_url: "http://localhost:9500/v1"
+
+output_file: "results/gastroenterology/results_llama4_gastroenterology_pubmed_base.csv"
+verbose: true
+sufficient_only: false

@@ -1,0 +1,19 @@
+# GPT-5.4 on DermCaseQA (437 sufficient set), restricted to the 209 questions whose
+# source case report was first public on/after 2025-09-01 (GPT-5.4 knowledge cutoff 2025-08-31).
+# Ids from pubmed_derma/case_reports_2025_2026_dateaudit.jsonl (earliest_public_date + preprint date),
+# see results/dermatology/gpt54/dermcaseqa_dates.csv.
+# --- Input ---
+rag_mode: false
+open_ended: true
+retrieved_docs_dir: results/dermatology/retrieved_docs_pubmed_qwenagent_reranked/
+question_ids_file: results/dermatology/gpt54/question_ids_post_2025-08-31.txt
+
+# --- Model ---
+model: "gpt-5.4-2026-03-05"
+provider: "openai"
+reasoning_effort: "none"   # lowest setting, as for GPT-5.5 (GPT-5 ran at "minimal")
+
+# --- Output ---
+output_file: "results/dermatology/gpt54/results_gpt54_pubmed_base.csv"
+verbose: false
+sufficient_only: false

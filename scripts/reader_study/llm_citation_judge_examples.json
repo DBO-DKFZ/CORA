@@ -1,0 +1,55 @@
+{
+  "_note": "Worked examples from each specialty's MCQ tutorial video, in the order shown. Rationale = the narration (derma: transcript of https://youtu.be/WepNWDlDH7Y; others: materials_tutorial/mcq/tutorial_script.md), lightly trimmed of navigation words. Source texts are read from 'materials' by document_id.",
+  "dermatology": {
+    "materials": "reader_studies/dermatology/study_demo_highlight/group_00/group_00.json",
+    "question_id": "1646",
+    "sources": [
+      {"document_id": 1, "rating": "Supports",
+       "rationale": "The source contains text like \"Vitamin A deficiency is associated with impaired immune function and increased susceptibility to infection.\" It also talks about corneal xerosis, ulceration, and keratomalacia, concepts which the question explicitly talks about. Since this source provides a clear and direct justification for the LLM's answer, we rate this as Supports."},
+      {"document_id": 4, "rating": "Does not support",
+       "rationale": "This source covers vitamin A toxicity, and the features described here, like alopecia and bone fractures, do not appear in the question. This source is talking about a different condition. Could a reader use this text to justify the LLM's answer? Probably not. So we rate this as Does not support."},
+      {"document_id": 7, "rating": "Supports",
+       "rationale": "This source is about measles treatment. At first it may seem irrelevant, but it says \"Vitamin A supplementation is recommended for all children with measles who live in communities where the deficiency is known\" and \"supplementation is considered for all children at risk of vitamin A deficiency, including those with severe malnutrition.\" The question described children in a poor community, and this text explicitly links such a population to vitamin A deficiency. So it establishes the association between the context of the question and vitamin A deficiency, and a reader could use it to indirectly justify the LLM's answer. This is genuinely a border case, but since it still guides us towards the answer, we rate this as Supports."}
+    ],
+    "extra_guidance": ""
+  },
+  "urology": {
+    "materials": "reader_studies/urology/materials_tutorial/mcq/3_highlighted/group_tutorial/group_tutorial.json",
+    "question_id": "200223",
+    "sources": [
+      {"document_id": 1, "rating": "Does not support",
+       "rationale": "This source is about chronic bacterial prostatitis, and it never mentions non-bacterial prostatitis. Some symptoms match, but it says the diagnosis needs bacteria in the prostate secretion, and our patient's culture was negative. It is on topic, but it is about a different condition. Could a reader use this text to justify \"chronic, non-bacterial prostatitis\"? No. So we rate it as Does not support. A text can be on topic and share words with the question, and still not support the LLM answer. Matching symptoms alone are not enough. The text must be about the condition in the LLM answer."},
+      {"document_id": 3, "rating": "Supports",
+       "rationale": "This is a classification of prostatitis. In the table, type III is \"Chronic non-bacterial prostatitis\", and type IIIA has white cells in the expressed prostatic secretion, which matches our patient. This text names the exact diagnosis in the LLM answer, and it matches the key lab finding. A reader can use this text directly to justify the LLM answer, so we rate it as Supports."},
+      {"document_id": 5, "rating": "Supports",
+       "rationale": "This source is about primary prostate pain syndrome. This is the European guideline's name for chronic non-bacterial prostatitis, so it is about the same condition as the LLM answer. It says it \"is associated with negative cognitive, behavioural, sexual, or emotional consequences\". This matches our patient. But it says nothing about the white cells or the negative culture. So this is a border case. But since it is about the right condition and fits the patient, we rate it as Supports."}
+    ],
+    "extra_guidance": ""
+  },
+  "gastroenterology": {
+    "materials": "reader_studies/gastroenterology/materials_tutorial/mcq/3_highlighted/group_tutorial/group_tutorial.json",
+    "question_id": "115253",
+    "sources": [
+      {"document_id": 3, "rating": "Supports",
+       "rationale": "This source is about lab tests in acute pancreatitis. It says \"elevated amylase and lipase levels are the most common abnormalities in acute pancreatitis\". At first, the normal amylase in the patient seems to argue against acute pancreatitis. But it says: \"Five to 10% of episodes of acute pancreatitis produce no increases in serum amylase and lipase levels.\" Further down it adds that \"lipase levels may remain elevated for several days after amylase levels have normalized\", so a normal amylase does not rule out pancreatitis when the diagnosis is delayed. Our patient has had pain for three days. This text names the exact diagnosis in the LLM answer, and it explains the one finding in the question that seemed not to fit. A reader can use this text directly to justify the LLM answer, so we rate it as Supports."},
+      {"document_id": 1, "rating": "Supports",
+       "rationale": "This source is about the causes of pain in the upper abdomen. It says \"Pancreatic pain is felt in the epigastrium with radiation to the back.\" This matches the patient's main symptom. But the text only points to the pancreas. It does not say \"acute\" pancreatitis, and it says nothing about the normal amylase. So this is a border case. But since it still guides us towards the LLM answer, we rate it as Supports."},
+      {"document_id": 2, "rating": "Does not support",
+       "rationale": "This source is about imaging for chronic pancreatitis. It says \"confirming the diagnosis of chronic pancreatitis usually requires imaging studies of the pancreas\". It is on topic, but it is about a different condition, and it says nothing that points to acute pancreatitis in this patient. Could a reader use this text to justify \"acute pancreatitis\"? No. So we rate it as Does not support. A text can be on topic and share words with the question, and still not support the LLM answer."}
+    ],
+    "extra_guidance": ""
+  },
+  "ophthalmology": {
+    "materials": "reader_studies/ophthalmology/materials_tutorial/mcq/3_highlighted/group_tutorial/group_tutorial.json",
+    "question_id": "193848",
+    "sources": [
+      {"document_id": 6, "rating": "Does not support",
+       "rationale": "This source is about degenerative retinoschisis. It causes \"complete loss of visual function in the affected area\". So it is about the retina, and it shares some parts with our case. But it is about a different condition, and it never mentions retinal detachment. Could a reader use this text to justify \"retinal detachment\"? No. So we rate it as Does not support. A text can be on topic and share words with the question, and still not support the LLM answer. The text must be about the diagnosis in the LLM answer."},
+      {"document_id": 2, "rating": "Supports",
+       "rationale": "This source is about the symptoms of retinal detachment. It says that the classic early symptoms are \"flashing lights and floaters\", and that \"a curtain-like relative peripheral visual field defect may ensue\". Our patient sees flashes of light and black spots, he says it feels like a curtain is hanging over his eye, and he has field defects on confrontation testing. So this text names the LLM's diagnosis and links it to the main features of our patient. A reader can use this text directly to justify the LLM answer, so we rate it as Supports."},
+      {"document_id": 1, "rating": "Supports",
+       "rationale": "This source is about retinal detachment in eyes that have had cataract surgery. It says that rhegmatogenous retinal detachment is \"uncommon\" and lists risk factors. So it names the LLM's diagnosis and connects it to one feature of our patient: his cataract surgery two weeks ago. But it says nothing about the flashes, the curtain or the field defects. So this is a border case. But since it names the LLM's diagnosis in the same setting as our patient, after cataract surgery, we rate it as Supports."}
+    ],
+    "extra_guidance": "Some sources will be border cases. As a rule of thumb: if the text is about the AI's answer, and you can link it to at least one feature of the patient, rate it as Supports, even if the link is weak. But if the text is mainly about a different condition, and names the AI's answer only briefly, for example in a list of conditions to tell apart from it, rate it as Does not support. Seeing the AI's answer named in the text is not enough on its own."
+  }
+}

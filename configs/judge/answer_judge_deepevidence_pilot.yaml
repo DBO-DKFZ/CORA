@@ -1,0 +1,11 @@
+# DeepEvidence head-to-head pilot (reviewer 3, 2026-12-03): same judge and settings as the DermCaseQA model runs
+# (configs/judge/answer_judge.yaml), applied to the DeepEvidence answers.
+input_csv: results/dermatology/deepevidence_pilot/results_deepevidence_llama4_pubmed.csv
+
+model: "claude-sonnet-4-6"
+provider: "anthropic"
+base_url: "http://127.0.0.1:8080/v1"
+
+include_question: false
+
+verbose: true

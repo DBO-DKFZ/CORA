@@ -1,0 +1,20 @@
+# Claude Opus 4.6 on DermCaseQA (437 sufficient set), restricted to the 294 questions whose
+# source case report was first public on/after 2025-06-01 (Opus 4.6 knowledge cutoff May 2025).
+# Ids from pubmed_derma/case_reports_2025_2026_dateaudit.jsonl (earliest_public_date + preprint date),
+# see results/dermatology/gpt54/dermcaseqa_dates.csv. The 209 post-2025-08-31 ids are a subset.
+# --- Input ---
+rag_mode: true
+open_ended: true
+retrieved_docs_dir: results/dermatology/retrieved_docs_pubmed_qwenagent_reranked/
+question_ids_file: results/dermatology/gpt54/question_ids_post_2025-05-31.txt
+
+# --- Model ---
+model: "claude-opus-4-6"
+provider: "anthropic"
+# reasoning_effort unset = no extended thinking, temperature 0 (closest to the GPT runs at "none")
+max_tokens: 2048
+
+# --- Output ---
+output_file: "results/dermatology/opus46/results_opus46_pubmed_rag.csv"
+verbose: false
+sufficient_only: false

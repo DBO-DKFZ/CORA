@@ -1,0 +1,9 @@
+# R3.6: rerank the DermBenchQA/DermCaseQA questions that never reached retrieval sufficiency
+# (same reranker and top_k as the paper's derma runs; input = symlinks to the non-sufficient JSONs)
+input_dir: ./results/dermatology/retrieved_docs_pubmed_qwenagent_nonsufficient
+output_dir: ./results/dermatology/retrieved_docs_pubmed_qwenagent_nonsufficient_reranked
+reranker_model: mixedbread-ai/mxbai-rerank-large-v1
+top_k: 10
+batch_size: 16
+verbose: false
+sufficient_only: false

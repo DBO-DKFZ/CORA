@@ -9,6 +9,7 @@ import pandas as pd
 import tqdm
 from openai import OpenAI
 from together import Together
+import anthropic
 from dotenv import load_dotenv
 
 
@@ -110,6 +111,9 @@ class AnswerGenerator:
         request_timeout: float = 120.0,
         max_tokens: int = 1024,
         max_retries: int = 2,
+        reasoning_effort: str = None,
+        question_ids_file: str = None,
+        api: str = "chat",
     ):
         load_dotenv()
         self.output_csv = output_csv
@@ -122,6 +126,13 @@ class AnswerGenerator:
         self.request_timeout = request_timeout
         self.max_tokens = max_tokens
         self.max_retries = max_retries
+        self.reasoning_effort = reasoning_effort
+        self.api = api  # "chat" (chat.completions) or "responses" (OpenAI Responses API, e.g. gpt-5.3-codex)
+        self.question_ids = None
+        if question_ids_file:
+            with open(question_ids_file, "r", encoding="utf-8") as f:
+                self.question_ids = {line.strip() for line in f if line.strip()}
+            print(f"question_ids_file: {len(self.question_ids)} question IDs loaded from {question_ids_file}")
 
         self.min_confidence = min_confidence
         self.sufficient_only = sufficient_only
@@ -140,6 +151,8 @@ class AnswerGenerator:
             )
         elif self.provider == "local":
             self.client = OpenAI(base_url=local_base_url, api_key="none")
+        elif self.provider == "anthropic":
+            self.client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
         else:
             raise ValueError(f"Unknown provider: {provider}")
 
@@ -158,8 +171,39 @@ class AnswerGenerator:
         else:
             system_prompt = self.RAG_SYSTEM_PROMPT if self.rag_mode else self.BASELINE_SYSTEM_PROMPT
 
+        if self.provider == "anthropic":
+            # reasoning_effort unset -> no extended thinking, temperature 0 (closest match to the
+            # GPT runs at reasoning "none"); set -> adaptive thinking at that effort level.
+            kwargs = {"temperature": 0}
+            if self.reasoning_effort:
+                kwargs = {"thinking": {"type": "adaptive"}, "output_config": {"effort": self.reasoning_effort}}
+            response = self.client.messages.create(
+                model=self.model,
+                max_tokens=self.max_tokens or 2048,
+                timeout=self.request_timeout,
+                system=system_prompt,
+                messages=[{"role": "user", "content": prompt}],
+                **kwargs,
+            )
+            if response.stop_reason in ("max_tokens", "refusal"):
+                print(f"  WARNING: stop_reason={response.stop_reason}")
+            return "".join(b.text for b in response.content if b.type == "text")
+
+        if self.api == "responses":
+            kwargs = {"reasoning": {"effort": self.reasoning_effort}} if self.reasoning_effort else {}
+            response = self.client.responses.create(
+                model=self.model,
+                timeout=self.request_timeout,
+                instructions=system_prompt,
+                input=prompt,
+                **kwargs,
+            )
+            return response.output_text
+
         extra = {}
-        if self.provider == "openai" and self.model in ("gpt-5", "gpt-5-mini"):
+        if self.reasoning_effort is not None:
+            extra["reasoning_effort"] = self.reasoning_effort
+        elif self.provider == "openai" and self.model in ("gpt-5", "gpt-5-mini"):
             extra["reasoning_effort"] = "minimal"
         else:
             extra["temperature"] = 0
@@ -301,6 +345,8 @@ class AnswerGenerator:
             if self.sufficient_only and not self._is_sufficient(rr):
                 continue
             if self.filter_sufficient_ids is not None and str(record["question_id"]) not in self.filter_sufficient_ids:
+                continue
+            if self.question_ids is not None and str(record["question_id"]) not in self.question_ids:
                 continue
             records.append(record)
         return records
@@ -453,5 +499,8 @@ if __name__ == "__main__":
         request_timeout=cfg.get("request_timeout", 120.0),
         max_tokens=cfg.get("max_tokens", 1024),
         max_retries=cfg.get("max_retries", 2),
+        reasoning_effort=cfg.get("reasoning_effort"),
+        question_ids_file=cfg.get("question_ids_file"),
+        api=cfg.get("api", "chat"),
     )
     generator.process()

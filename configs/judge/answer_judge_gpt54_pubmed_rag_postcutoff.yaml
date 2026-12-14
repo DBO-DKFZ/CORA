@@ -1,0 +1,11 @@
+# GPT-5.4 DermCaseQA post-cutoff run (209 questions first public >= 2025-09-01): same judge and
+# settings as the DermCaseQA model runs (configs/judge/answer_judge.yaml).
+input_csv: results/dermatology/gpt54/results_gpt54_pubmed_rag.csv
+
+model: "claude-sonnet-4-6"
+provider: "anthropic"
+base_url: "http://127.0.0.1:8080/v1"
+
+include_question: false
+
+verbose: false

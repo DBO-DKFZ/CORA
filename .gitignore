@@ -224,6 +224,9 @@ chromadbs/*/
 .claude
 .venv
 results/*
+# re-include results/dermatology/ itself so the entries below can take effect
+!results/dermatology/
+results/dermatology/*
 !results/dermatology/gemma3
 !results/dermatology/gpt5
 !results/dermatology/llama4
@@ -231,6 +234,37 @@ results/*
 !results/dermatology/qwen2.5
 !results/dermatology/question_categories_cleaned.csv
 !results/dermatology/question_categories_pubmed_cleaned.csv
+# llama4 non-sufficient runs: not released (medqa_rag file > GitHub's 100 MB limit)
+results/dermatology/llama4/*_nonsufficient.csv
+# 2026 models (post-cutoff subsets) and agent head-to-heads: result CSVs only
+!results/dermatology/gpt54/
+results/dermatology/gpt54/*
+!results/dermatology/gpt54/*.csv
+!results/dermatology/opus46/
+results/dermatology/opus46/*
+!results/dermatology/opus46/*.csv
+!results/dermatology/biomni_full/
+results/dermatology/biomni_full/*
+!results/dermatology/biomni_full/*.csv
+!results/dermatology/biomni_full_nonsufficient/
+results/dermatology/biomni_full_nonsufficient/*
+!results/dermatology/biomni_full_nonsufficient/*.csv
+!results/dermatology/deepevidence_full/
+results/dermatology/deepevidence_full/*
+!results/dermatology/deepevidence_full/*.csv
+!results/dermatology/deepevidence_full_nonsufficient/
+results/dermatology/deepevidence_full_nonsufficient/*
+!results/dermatology/deepevidence_full_nonsufficient/*.csv
+# per-question baseline + RAG answers for the other specialties
+!results/urology/
+results/urology/*
+!results/urology/results_llama4_urology_*.csv
+!results/gastroenterology/
+results/gastroenterology/*
+!results/gastroenterology/results_llama4_gastroenterology_*.csv
+!results/ophthalmology/
+results/ophthalmology/*
+!results/ophthalmology/results_llama4_ophthalmology_*.csv
 fairness
 reader_studies/*
 reminders
@@ -248,3 +282,7 @@ recruitmentresults/*.csv
 # committed copy for comparison instead
 demo/chromadb_demo/
 demo/outputs/
+
+# local run logs/chain scripts and unpublished manuscript material
+logs/
+manuscript_drafts/

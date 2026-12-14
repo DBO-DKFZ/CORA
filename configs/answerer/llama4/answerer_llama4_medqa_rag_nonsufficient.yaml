@@ -1,0 +1,13 @@
+# R3.6: CORA (Llama 4) on the 2,648 DermBenchQA questions that never reached retrieval sufficiency.
+# Same settings as answerer_llama4_medqa_rag.yaml; input = reranked non-sufficient retrievals.
+rag_mode: true
+retrieved_docs_dir: results/dermatology/retrieved_docs_medqa_qwenagent_nonsufficient_reranked/
+sufficient_only: false
+
+model: "bartowski/Meta-Llama-4"
+provider: "local"
+local_base_url: "http://localhost:9500/v1"   # shared with the Biomni run (2026-12-01)
+request_timeout: 300
+
+output_file: "results/dermatology/llama4/results_llama4_medqa_rag_nonsufficient.csv"
+verbose: false

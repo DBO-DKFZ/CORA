@@ -1,0 +1,7 @@
+# R3.6 non-sufficient DermCaseQA questions (Llama 4 rag): same judge and settings as configs/judge/answer_judge.yaml.
+input_csv: results/dermatology/llama4/results_llama4_pubmed_rag_nonsufficient.csv
+model: "claude-sonnet-4-6"
+provider: "anthropic"
+base_url: "http://127.0.0.1:8080/v1"
+include_question: false
+verbose: false
