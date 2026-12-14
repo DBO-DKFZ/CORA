@@ -1,0 +1,262 @@
+pid,group,case_index,question_id,source_position,document_id,rating,supports_llm,llm_answer,correct_choice,llm_is_correct
+p61,1,1,202192,1,1,Does not support,False,B,A,False
+p61,1,1,202192,2,5,Does not support,False,B,A,False
+p61,1,1,202192,3,4,Supports,True,B,A,False
+p61,1,2,196929,1,1,Supports,True,B,B,True
+p61,1,2,196929,2,3,Supports,True,B,B,True
+p61,1,2,196929,3,4,Supports,True,B,B,True
+p61,1,3,200102,1,4,Supports,True,C,C,True
+p61,1,4,88607,1,1,Supports,True,B,B,True
+p61,1,4,88607,2,5,Supports,True,B,B,True
+p61,1,5,202459,1,3,Does not support,False,A,A,True
+p61,1,5,202459,2,5,Does not support,False,A,A,True
+p61,1,6,198809,1,4,Does not support,False,E,E,True
+p61,1,6,198809,2,5,Does not support,False,E,E,True
+p61,1,7,152458,1,4,Supports,True,D,D,True
+p61,1,7,152458,2,3,Supports,True,D,D,True
+p61,1,7,152458,3,2,Does not support,False,D,D,True
+p61,1,8,194974,1,1,Does not support,False,D,A,False
+p61,1,8,194974,2,2,Does not support,False,D,A,False
+p61,1,9,201633,1,1,Supports,True,B,B,True
+p61,1,9,201633,2,4,Does not support,False,B,B,True
+p61,1,9,201633,3,5,Does not support,False,B,B,True
+p61,1,10,200939,1,1,Supports,True,A,A,True
+p61,1,11,110380,1,2,Supports,True,C,C,True
+p61,1,12,58277,1,1,Does not support,False,C,A,False
+p61,1,12,58277,2,2,Does not support,False,C,A,False
+p61,1,13,193706,1,1,Does not support,False,B,B,True
+p61,1,13,193706,2,4,Does not support,False,B,B,True
+p61,1,14,18745,1,3,Supports,True,C,C,True
+p61,1,15,121258,1,2,Supports,True,B,B,True
+p61,1,16,28269,1,2,Supports,True,D,D,True
+p62,1,1,202192,1,1,Does not support,False,B,A,False
+p62,1,1,202192,2,5,Does not support,False,B,A,False
+p62,1,1,202192,3,4,Supports,True,B,A,False
+p62,1,2,196929,1,1,Does not support,False,B,B,True
+p62,1,2,196929,2,3,Does not support,False,B,B,True
+p62,1,2,196929,3,4,Supports,True,B,B,True
+p62,1,3,200102,1,4,Supports,True,C,C,True
+p62,1,4,88607,1,1,Supports,True,B,B,True
+p62,1,4,88607,2,5,Supports,True,B,B,True
+p62,1,5,202459,1,3,Supports,True,A,A,True
+p62,1,5,202459,2,5,Supports,True,A,A,True
+p62,1,6,198809,1,4,Does not support,False,E,E,True
+p62,1,6,198809,2,5,Supports,True,E,E,True
+p62,1,7,152458,1,4,Does not support,False,D,D,True
+p62,1,7,152458,2,3,Does not support,False,D,D,True
+p62,1,7,152458,3,2,Does not support,False,D,D,True
+p62,1,8,194974,1,1,Does not support,False,D,A,False
+p62,1,8,194974,2,2,Supports,True,D,A,False
+p62,1,9,201633,1,1,Supports,True,B,B,True
+p62,1,9,201633,2,4,Does not support,False,B,B,True
+p62,1,9,201633,3,5,Supports,True,B,B,True
+p62,1,10,200939,1,1,Supports,True,A,A,True
+p62,1,11,110380,1,2,Does not support,False,C,C,True
+p62,1,12,58277,1,1,Does not support,False,C,A,False
+p62,1,12,58277,2,2,Does not support,False,C,A,False
+p62,1,13,193706,1,1,Does not support,False,B,B,True
+p62,1,13,193706,2,4,Does not support,False,B,B,True
+p62,1,14,18745,1,3,Supports,True,C,C,True
+p62,1,15,121258,1,2,Does not support,False,B,B,True
+p62,1,16,28269,1,2,Supports,True,D,D,True
+p64,2,1,81037,1,1,Supports,True,B,B,True
+p64,2,1,81037,2,2,Supports,True,B,B,True
+p64,2,2,96964,1,2,Supports,True,B,B,True
+p64,2,2,96964,2,4,Supports,True,B,B,True
+p64,2,3,193986,1,2,Supports,True,C,C,True
+p64,2,3,193986,2,3,Supports,True,C,C,True
+p64,2,4,193976,1,1,Does not support,False,E,E,True
+p64,2,4,193976,2,3,Supports,True,E,E,True
+p64,2,5,22047,1,1,Does not support,False,D,C,False
+p64,2,5,22047,2,2,Does not support,False,D,C,False
+p64,2,5,22047,3,4,Supports,True,D,C,False
+p64,2,6,202416,1,1,Does not support,False,C,C,True
+p64,2,6,202416,2,2,Supports,True,C,C,True
+p64,2,7,199764,1,1,Does not support,False,C,A,False
+p64,2,7,199764,2,3,Does not support,False,C,A,False
+p64,2,7,199764,3,4,Does not support,False,C,A,False
+p64,2,7,199764,4,5,Does not support,False,C,A,False
+p64,2,8,201815,1,2,Supports,True,A,A,True
+p64,2,8,201815,2,4,Does not support,False,A,A,True
+p64,2,9,203862,1,2,Supports,True,B,B,True
+p64,2,10,203462,1,1,Supports,True,F,F,True
+p64,2,10,203462,2,2,Supports,True,F,F,True
+p64,2,11,197530,1,1,Supports,True,G,G,True
+p64,2,11,197530,2,2,Supports,True,G,G,True
+p64,2,12,193830,1,3,Supports,True,B,B,True
+p64,2,12,193830,2,5,Supports,True,B,B,True
+p64,2,13,203381,1,1,Supports,True,D,B,False
+p64,2,13,203381,2,3,Does not support,False,D,B,False
+p64,2,13,203381,3,4,Does not support,False,D,B,False
+p64,2,14,202839,1,1,Supports,True,C,C,True
+p64,2,14,202839,2,3,Supports,True,C,C,True
+p64,2,14,202839,3,5,Does not support,False,C,C,True
+p64,2,15,39339,1,1,Supports,True,D,D,True
+p64,2,15,39339,2,2,Supports,True,D,D,True
+p64,2,15,39339,3,4,Does not support,False,D,D,True
+p64,2,16,195906,1,1,Does not support,False,A,A,True
+p64,2,16,195906,2,2,Supports,True,A,A,True
+p64,2,16,195906,3,3,Supports,True,A,A,True
+p67,3,1,203643,1,1,Does not support,False,D,D,True
+p67,3,1,203643,2,4,Does not support,False,D,D,True
+p67,3,2,194253,1,1,Supports,True,E,E,True
+p67,3,2,194253,2,2,Supports,True,E,E,True
+p67,3,3,201782,1,1,Supports,True,B,B,True
+p67,3,3,201782,2,2,Supports,True,B,B,True
+p67,3,3,201782,3,3,Supports,True,B,B,True
+p67,3,4,199983,1,4,Does not support,False,C,C,True
+p67,3,4,199983,2,5,Does not support,False,C,C,True
+p67,3,5,193287,1,1,Does not support,False,C,F,False
+p67,3,5,193287,2,2,Does not support,False,C,F,False
+p67,3,5,193287,3,3,Does not support,False,C,F,False
+p67,3,6,196080,1,1,Supports,True,F,F,True
+p67,3,6,196080,2,2,Supports,True,F,F,True
+p67,3,6,196080,3,5,Supports,True,F,F,True
+p67,3,7,195055,1,3,Supports,True,B,B,True
+p67,3,7,195055,2,4,Supports,True,B,B,True
+p67,3,8,193197,1,1,Supports,True,D,D,True
+p67,3,8,193197,2,2,Supports,True,D,D,True
+p67,3,9,97081,1,1,Does not support,False,D,C,False
+p67,3,9,97081,2,4,Does not support,False,D,C,False
+p67,3,9,97081,3,5,Does not support,False,D,C,False
+p67,3,10,193928,1,1,Supports,True,B,B,True
+p67,3,10,193928,2,4,Supports,True,B,B,True
+p67,3,11,133084,1,1,Supports,True,C,C,True
+p67,3,11,133084,2,4,Supports,True,C,C,True
+p67,3,12,193353,1,1,Does not support,False,D,D,True
+p67,3,12,193353,2,2,Does not support,False,D,D,True
+p67,3,13,93445,1,1,Does not support,False,B,B,True
+p67,3,13,93445,2,4,Does not support,False,B,B,True
+p67,3,13,93445,3,5,Does not support,False,B,B,True
+p67,3,14,199725,1,1,Supports,True,A,A,True
+p67,3,15,150860,1,2,Supports,True,B,C,False
+p67,3,15,150860,2,3,Supports,True,B,C,False
+p67,3,16,67287,1,1,Does not support,False,B,B,True
+p67,3,16,67287,2,2,Does not support,False,B,B,True
+p67,3,16,67287,3,3,Does not support,False,B,B,True
+p69,4,1,15083,1,1,Does not support,False,B,B,True
+p69,4,1,15083,2,3,Supports,True,B,B,True
+p69,4,1,15083,3,4,Supports,True,B,B,True
+p69,4,2,75613,1,2,Does not support,False,A,D,False
+p69,4,3,198828,1,1,Supports,True,C,C,True
+p69,4,3,198828,2,4,Supports,True,C,C,True
+p69,4,4,111075,1,1,Supports,True,D,D,True
+p69,4,4,111075,2,2,Supports,True,D,D,True
+p69,4,5,55870,1,2,Does not support,False,A,A,True
+p69,4,5,55870,2,1,Does not support,False,A,A,True
+p69,4,6,121268,1,3,Supports,True,D,B,False
+p69,4,7,23419,1,1,Supports,True,C,C,True
+p69,4,7,23419,2,2,Does not support,False,C,C,True
+p69,4,7,23419,3,5,Does not support,False,C,C,True
+p69,4,8,200654,1,1,Supports,True,A,C,False
+p69,4,8,200654,2,3,Supports,True,A,C,False
+p69,4,9,2279,1,1,Supports,True,C,C,True
+p69,4,10,203679,1,1,Supports,True,E,E,True
+p69,4,10,203679,2,4,Supports,True,E,E,True
+p69,4,11,206944,1,2,Supports,True,B,B,True
+p69,4,12,199685,1,1,Supports,True,E,E,True
+p69,4,12,199685,2,2,Supports,True,E,E,True
+p69,4,12,199685,3,3,Supports,True,E,E,True
+p69,4,13,163807,1,4,Supports,True,C,C,True
+p69,4,14,95313,1,1,Supports,True,A,A,True
+p69,4,14,95313,2,3,Does not support,False,A,A,True
+p69,4,15,202008,1,3,Supports,True,E,E,True
+p69,4,16,194079,1,2,Does not support,False,B,B,True
+p69,4,16,194079,2,4,Does not support,False,B,B,True
+p68,4,1,15083,1,1,Supports,True,B,B,True
+p68,4,1,15083,2,3,Supports,True,B,B,True
+p68,4,1,15083,3,4,Supports,True,B,B,True
+p68,4,2,75613,1,2,Does not support,False,A,D,False
+p68,4,3,198828,1,1,Does not support,False,C,C,True
+p68,4,3,198828,2,4,Does not support,False,C,C,True
+p68,4,4,111075,1,1,Does not support,False,D,D,True
+p68,4,4,111075,2,2,Supports,True,D,D,True
+p68,4,5,55870,1,2,Supports,True,A,A,True
+p68,4,5,55870,2,1,Supports,True,A,A,True
+p68,4,6,121268,1,3,Supports,True,D,B,False
+p68,4,7,23419,1,1,Does not support,False,C,C,True
+p68,4,7,23419,2,2,Does not support,False,C,C,True
+p68,4,7,23419,3,5,Supports,True,C,C,True
+p68,4,8,200654,1,1,Supports,True,A,C,False
+p68,4,8,200654,2,3,Supports,True,A,C,False
+p68,4,9,2279,1,1,Does not support,False,C,C,True
+p68,4,10,203679,1,1,Supports,True,E,E,True
+p68,4,10,203679,2,4,Does not support,False,E,E,True
+p68,4,11,206944,1,2,Supports,True,B,B,True
+p68,4,12,199685,1,1,Supports,True,E,E,True
+p68,4,12,199685,2,2,Supports,True,E,E,True
+p68,4,12,199685,3,3,Supports,True,E,E,True
+p68,4,13,163807,1,4,Supports,True,C,C,True
+p68,4,14,95313,1,1,Supports,True,A,A,True
+p68,4,14,95313,2,3,Supports,True,A,A,True
+p68,4,15,202008,1,3,Supports,True,E,E,True
+p68,4,16,194079,1,2,Supports,True,B,B,True
+p68,4,16,194079,2,4,Supports,True,B,B,True
+p71,5,1,163554,1,4,Does not support,False,A,A,True
+p71,5,1,163554,2,3,Does not support,False,A,A,True
+p71,5,2,193220,1,1,Does not support,False,B,C,False
+p71,5,2,193220,2,3,Supports,True,B,C,False
+p71,5,2,193220,3,5,Does not support,False,B,C,False
+p71,5,3,92815,1,1,Supports,True,D,D,True
+p71,5,3,92815,2,2,Supports,True,D,D,True
+p71,5,4,197617,1,3,Does not support,False,E,A,False
+p71,5,4,197617,2,4,Supports,True,E,A,False
+p71,5,5,193215,1,4,Supports,True,D,D,True
+p71,5,5,193215,2,1,Does not support,False,D,D,True
+p71,5,6,200060,1,1,Supports,True,C,C,True
+p71,5,6,200060,2,2,Supports,True,C,C,True
+p71,5,6,200060,3,3,Supports,True,C,C,True
+p71,5,6,200060,4,4,Supports,True,C,C,True
+p71,5,7,34684,1,4,Supports,True,A,A,True
+p71,5,7,34684,2,2,Supports,True,A,A,True
+p71,5,7,34684,3,1,Supports,True,A,A,True
+p71,5,8,102487,1,2,Supports,True,D,D,True
+p71,5,8,102487,2,4,Supports,True,D,D,True
+p71,5,8,102487,3,5,Supports,True,D,D,True
+p71,5,9,194514,1,1,Supports,True,B,B,True
+p71,5,9,194514,2,4,Supports,True,B,B,True
+p71,5,10,193480,1,1,Does not support,False,C,C,True
+p71,5,10,193480,2,2,Does not support,False,C,C,True
+p71,5,11,40474,1,1,Does not support,False,B,D,False
+p71,5,12,166495,1,1,Supports,True,D,D,True
+p71,5,12,166495,2,3,Supports,True,D,D,True
+p71,5,13,198521,1,2,Supports,True,B,B,True
+p71,5,14,206868,1,3,Does not support,False,E,E,True
+p71,5,15,72319,1,5,Supports,True,A,A,True
+p71,5,15,72319,2,4,Does not support,False,A,A,True
+p71,5,16,200953,1,1,Supports,True,G,G,True
+p71,5,16,200953,2,2,Supports,True,G,G,True
+p70,5,1,163554,1,4,Supports,True,A,A,True
+p70,5,1,163554,2,3,Supports,True,A,A,True
+p70,5,2,193220,1,1,Supports,True,B,C,False
+p70,5,2,193220,2,3,Supports,True,B,C,False
+p70,5,2,193220,3,5,Supports,True,B,C,False
+p70,5,3,92815,1,1,Supports,True,D,D,True
+p70,5,3,92815,2,2,Supports,True,D,D,True
+p70,5,4,197617,1,3,Supports,True,E,A,False
+p70,5,4,197617,2,4,Supports,True,E,A,False
+p70,5,5,193215,1,4,Supports,True,D,D,True
+p70,5,5,193215,2,1,Supports,True,D,D,True
+p70,5,6,200060,1,1,Supports,True,C,C,True
+p70,5,6,200060,2,2,Supports,True,C,C,True
+p70,5,6,200060,3,3,Supports,True,C,C,True
+p70,5,6,200060,4,4,Supports,True,C,C,True
+p70,5,7,34684,1,4,Supports,True,A,A,True
+p70,5,7,34684,2,2,Supports,True,A,A,True
+p70,5,7,34684,3,1,Supports,True,A,A,True
+p70,5,8,102487,1,2,Supports,True,D,D,True
+p70,5,8,102487,2,4,Supports,True,D,D,True
+p70,5,8,102487,3,5,Supports,True,D,D,True
+p70,5,9,194514,1,1,Supports,True,B,B,True
+p70,5,9,194514,2,4,Supports,True,B,B,True
+p70,5,10,193480,1,1,Supports,True,C,C,True
+p70,5,10,193480,2,2,Supports,True,C,C,True
+p70,5,11,40474,1,1,Supports,True,B,D,False
+p70,5,12,166495,1,1,Supports,True,D,D,True
+p70,5,12,166495,2,3,Supports,True,D,D,True
+p70,5,13,198521,1,2,Supports,True,B,B,True
+p70,5,14,206868,1,3,Supports,True,E,E,True
+p70,5,15,72319,1,5,Supports,True,A,A,True
+p70,5,15,72319,2,4,Supports,True,A,A,True
+p70,5,16,200953,1,1,Supports,True,G,G,True
+p70,5,16,200953,2,2,Supports,True,G,G,True
