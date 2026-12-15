@@ -525,7 +525,9 @@ three specialties. Per-question answers are committed for every model and condit
 below, so benchmark accuracy reproduces **with no API key and no cost** by reading
 the CSVs.
 Each row holds the question, options, correct choice, the model's answer and cited
-sources, retrieval metadata, and, for RAG runs, the retrieved passages.
+sources, and retrieval metadata. The retrieved passages are not included, because they
+contain text from copyrighted textbooks; the number of retrieved passages
+(`final_doc_count`) is kept.
 
 | Specialty | Models | Files |
 |---|---|---|
@@ -660,6 +662,10 @@ Other analyses, all of which need the full pipeline output:
 - **Retrieval corpora (`Data/`) are not distributed here.** The EADV guidelines are
   publicly available from the EADV; the textbooks are copyrighted and cannot be
   redistributed. See the data availability statement in the paper.
+  For the same reason, the passages retrieved for each question were removed from the
+  result files in `results/`. Scripts that read them (the `retrieved_documents` column),
+  such as the faithfulness judge and the reader-study question sampling, need the
+  retrieval stage to be re-run on your own copy of the corpora.
 - **Demo data** in [demo/](demo/) is a small real slice of the data above: two public
   EADV guideline documents (`demo/corpus/`, copied from `Data/EADV/Acne/`) and six
   real questions (`demo/questions_demo.json`, copied from `medqa_derma_final.json`).
